@@ -1,0 +1,53 @@
+# Netlify Configuration for Haushaltsbuch App
+
+[build]
+  # Build command - creates static web bundle
+  command = "pnpm install && EXPO_USE_METRO_WORKSPACE_ROOT=1 npx expo export --platform web"
+  # Directory to deploy (Expo web static output)
+  publish = "dist"
+  # Node version
+  node_version = "22.13.0"
+
+[dev]
+  # Local development command
+  command = "pnpm run dev:metro"
+  port = 8081
+  # Framework detection
+  framework = "expo"
+
+# Redirect all routes to index.html for SPA routing
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Cache settings
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cache-Control = "public, max-age=3600"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    X-XSS-Protection = "1; mode=block"
+
+[[headers]]
+  for = "/static/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/service-worker.js"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+    Service-Worker-Allowed = "/"
+
+[[headers]]
+  for = "/manifest.json"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+    Cache-Control = "public, max-age=3600"
+
+# Environment variables (optional, set in Netlify UI)
+[context.production.environment]
+  NODE_ENV = "production"
+  EXPO_USE_METRO_WORKSPACE_ROOT = "1"
