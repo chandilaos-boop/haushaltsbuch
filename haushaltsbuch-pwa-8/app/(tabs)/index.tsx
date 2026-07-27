@@ -13,7 +13,6 @@ import { useColors } from "@/hooks/use-colors";
 import { useAppData } from "@/lib/app-context";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { AddTransactionSheet } from "@/components/add-transaction-sheet";
-import { VoiceInputSheet } from "@/components/voice-input-sheet";
 import { themeColors } from "@/theme.config";
 import {
   formatCurrency,
@@ -32,13 +31,6 @@ export default function HomeScreen() {
 
   const now = new Date();
   const [showAdd, setShowAdd] = useState(false);
-  const [showVoice, setShowVoice] = useState(false);
-  const [voicePrefill, setVoicePrefill] = useState<{
-    amount?: number;
-    type?: "income" | "expense";
-    categoryId?: string;
-    note?: string;
-  } | undefined>(undefined);
 
   const scheme = colors.background === '#F9FAFB' ? 'light' : 'dark';
   const incomeColor = themeColors.income[scheme];
@@ -72,18 +64,6 @@ export default function HomeScreen() {
   );
 
   const getCategoryById = (id: string) => data.categories.find((c) => c.id === id);
-
-  const handleVoiceResult = (result: {
-    transcribedText: string;
-    amount: number;
-    type: "income" | "expense";
-    categoryId: string;
-    note: string;
-  }) => {
-    setVoicePrefill(result);
-    setShowVoice(false);
-    setShowAdd(true);
-  };
 
   const CHART_W = 320;
   const CHART_H = 100;
@@ -243,11 +223,6 @@ export default function HomeScreen() {
       shadowRadius: 6,
       elevation: 6,
     },
-    fabSmall: {
-      width: 48,
-      height: 48,
-      borderRadius: 24,
-    },
   });
 
   const monthLabel = now.toLocaleDateString("de-DE", { month: "long", year: "numeric" });
@@ -363,21 +338,8 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
-      {/* FABs */}
+      {/* FAB */}
       <View style={styles.fabRow}>
-        <Pressable
-          style={({ pressed }) => [
-            styles.fab,
-            styles.fabSmall,
-            { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, transform: [{ scale: pressed ? 0.95 : 1 }] },
-          ]}
-          onPress={() => {
-            if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            setShowVoice(true);
-          }}
-        >
-          <IconSymbol name="mic.fill" size={22} color={colors.primary} />
-        </Pressable>
         <Pressable
           style={({ pressed }) => [
             styles.fab,
@@ -385,7 +347,6 @@ export default function HomeScreen() {
           ]}
           onPress={() => {
             if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            setVoicePrefill(undefined);
             setShowAdd(true);
           }}
         >
@@ -393,16 +354,7 @@ export default function HomeScreen() {
         </Pressable>
       </View>
 
-      <AddTransactionSheet
-        visible={showAdd}
-        onClose={() => setShowAdd(false)}
-        prefill={voicePrefill}
-      />
-      <VoiceInputSheet
-        visible={showVoice}
-        onClose={() => setShowVoice(false)}
-        onResult={handleVoiceResult}
-      />
+      <AddTransactionSheet visible={showAdd} onClose={() => setShowAdd(false)} />
     </ScreenContainer>
   );
 }
