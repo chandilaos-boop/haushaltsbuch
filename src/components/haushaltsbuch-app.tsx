@@ -272,25 +272,25 @@ export function HaushaltsbuchApp() {
       {/* Main Content */}
       <div className="flex-1 lg:pl-64 pb-24 lg:pb-10">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)]/85 backdrop-blur-md px-4 sm:px-6 py-3">
-          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)]/90 backdrop-blur-md px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+0.65rem)] pb-2.5">
+          <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
             {/* Month Switcher */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 min-w-0">
               <button
                 type="button"
                 onClick={() => setMonth((m) => shiftMonth(m, -1))}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 hover:bg-[var(--surface-muted)]"
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 hover:bg-[var(--surface-muted)] shrink-0"
                 aria-label="Vorheriger Monat"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <span className="min-w-36 text-center text-sm font-semibold capitalize">
+              <span className="min-w-28 sm:min-w-36 text-center text-xs sm:text-sm font-semibold capitalize truncate">
                 {formatBerlinMonthLabel(month)}
               </span>
               <button
                 type="button"
                 onClick={() => setMonth((m) => shiftMonth(m, 1))}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 hover:bg-[var(--surface-muted)]"
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 hover:bg-[var(--surface-muted)] shrink-0"
                 aria-label="Nächster Monat"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -298,7 +298,7 @@ export function HaushaltsbuchApp() {
             </div>
 
             {/* Right Controls: Sync status + Refresh + Theme + Mobile Add */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <div className="hidden sm:flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs text-[var(--text-muted)]">
                 <span
                   className={`h-2 w-2 rounded-full ${
