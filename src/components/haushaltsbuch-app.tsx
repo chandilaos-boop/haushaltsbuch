@@ -280,14 +280,8 @@ export function HaushaltsbuchApp() {
 
       {/* Main Content */}
       <div className="flex-1 lg:pl-64 pb-24 lg:pb-10">
-        {/* Solid iOS Status Bar / Top-Edge Shield to prevent Liquid Glass color bleed */}
-        <div
-          aria-hidden="true"
-          className="fixed inset-x-0 top-0 z-40 h-[max(env(safe-area-inset-top),12px)] bg-[var(--bg)] pointer-events-none lg:hidden"
-        />
-
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)] px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+0.85rem)] pb-3">
+        <header className="fixed top-0 inset-x-0 lg:sticky lg:inset-x-auto z-30 border-b border-[var(--border)] bg-[var(--bg)] px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+0.85rem)] pb-3">
           <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
             {/* Month Switcher */}
             <div className="flex items-center gap-1 min-w-0">
@@ -374,7 +368,7 @@ export function HaushaltsbuchApp() {
           </div>
         </header>
 
-        <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-[calc(env(safe-area-inset-top)+5.25rem)] pb-6 lg:py-6 space-y-6">
           {/* Offline Banner */}
           {isOffline && (
             <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">

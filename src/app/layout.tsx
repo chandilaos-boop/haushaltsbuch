@@ -49,7 +49,10 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-screen antialiased">{children}</body>
+      <body className="min-h-screen antialiased">
+        <div className="ios-top-edge-guard" aria-hidden="true" />
+        {children}
+      </body>
     </html>
   );
 }

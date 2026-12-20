@@ -1,7 +1,7 @@
 // Live-Haushaltsbuch Service Worker
 // Sicherheitsregel: Sensible Finanzdaten (/api/*) werden NIEMALS im PWA-Cache gespeichert.
 
-const STATIC_CACHE = "haushaltsbuch-shell-v1";
+const STATIC_CACHE = "haushaltsbuch-shell-v2";
 const SHELL_ASSETS = ["/manifest.json", "/icons/icon-192.svg", "/icons/icon-512.svg"];
 
 self.addEventListener("install", (event) => {
