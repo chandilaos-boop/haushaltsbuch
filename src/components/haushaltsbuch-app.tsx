@@ -272,7 +272,7 @@ export function HaushaltsbuchApp() {
       {/* Main Content */}
       <div className="flex-1 lg:pl-64 pb-24 lg:pb-10">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)]/90 backdrop-blur-md px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+0.65rem)] pb-2.5">
+        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)] px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+1.1rem)] pb-3">
           <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
             {/* Month Switcher */}
             <div className="flex items-center gap-1 min-w-0">
