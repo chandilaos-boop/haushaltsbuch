@@ -1,10 +1,19 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { eq } from "drizzle-orm";
 import { createDatabase, type AppDatabase } from "@/db/client";
-import { rawNotifications, transactions, transactionSources } from "@/db/schema";
+import {
+  merchantRules,
+  rawNotifications,
+  transactions,
+  transactionSources,
+} from "@/db/schema";
 import { ingestMarkdownContent } from "@/lib/importer/ingest-service";
 import { importBankCsv } from "@/lib/importer/csv-importer";
 import { createSessionToken, verifySessionToken } from "@/lib/auth";
+import {
+  formatRecurrenceLabel,
+  monthlyEquivalentCents,
+} from "@/lib/finance/merchant-rules";
 
 describe("End-to-End Import, Idempotenz, Deduplizierung & CSV (PostgreSQL/PGlite)", () => {
   let db: AppDatabase;
@@ -132,5 +141,35 @@ describe("End-to-End Import, Idempotenz, Deduplizierung & CSV (PostgreSQL/PGlite
     expect(verifySessionToken(token)).toBe(true);
     expect(verifySessionToken(token + "tampered")).toBe(false);
     expect(verifySessionToken(undefined)).toBe(false);
+  });
+
+  it("wendet Händler-Regeln inkl. Kategorie und freiem Fixkosten-Intervall beim Import automatisch an", async () => {
+    await db.insert(merchantRules).values({
+      id: "rule_test_1",
+      matchPattern: "sp kaufweise.de",
+      normalizedMerchant: "Kaufweise",
+      categoryId: "cat_lebensmittel",
+      isRecurring: true,
+      recurrenceIntervalValue: 3,
+      recurrenceIntervalUnit: "months",
+    });
+
+    const content =
+      "- **20.12.2026, 10:30** (Trade Republic): 20,55 € bei SP KAUFWEISE.DE ausgegeben.";
+    await ingestMarkdownContent(db, { content });
+
+    const [tx] = await db.select().from(transactions);
+    expect(tx).toMatchObject({
+      merchant: "Kaufweise",
+      categoryId: "cat_lebensmittel",
+      isRecurring: true,
+      recurrenceIntervalValue: 3,
+      recurrenceIntervalUnit: "months",
+    });
+
+    expect(formatRecurrenceLabel(true, 3, "months")).toBe("Alle 3 Monate");
+    expect(formatRecurrenceLabel(true, 1, "years")).toBe("Jährlich");
+    expect(formatRecurrenceLabel(false, null, null)).toBe("Einmalig");
+    expect(monthlyEquivalentCents(9000, 3, "months")).toBe(3000);
   });
 });

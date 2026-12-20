@@ -1,8 +1,9 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { transactions } from "@/db/schema";
+import { merchantRules, transactions } from "@/db/schema";
 import { requireOwnerSession } from "@/lib/auth";
 import { parseBerlinDateTime } from "@/lib/finance/timezone";
 
@@ -18,6 +19,13 @@ const updateTxSchema = z.object({
   status: z
     .enum(["confirmed", "needs_review", "pending_card", "ignored"])
     .optional(),
+  isRecurring: z.boolean().optional(),
+  recurrenceIntervalValue: z.number().int().positive().max(365).nullable().optional(),
+  recurrenceIntervalUnit: z
+    .enum(["days", "weeks", "months", "years"])
+    .nullable()
+    .optional(),
+  saveMerchantRule: z.boolean().optional(),
 });
 
 export async function PATCH(
@@ -97,6 +105,30 @@ export async function PATCH(
     updates.status = parsed.data.status;
     overrides.add("status");
   }
+  if (parsed.data.isRecurring !== undefined) {
+    updates.isRecurring = parsed.data.isRecurring;
+    overrides.add("isRecurring");
+    if (!parsed.data.isRecurring) {
+      updates.recurrenceIntervalValue = null;
+      updates.recurrenceIntervalUnit = null;
+    } else {
+      updates.recurrenceIntervalValue =
+        parsed.data.recurrenceIntervalValue ?? existing.recurrenceIntervalValue ?? 1;
+      updates.recurrenceIntervalUnit =
+        parsed.data.recurrenceIntervalUnit ?? existing.recurrenceIntervalUnit ?? "months";
+    }
+    overrides.add("recurrenceIntervalValue");
+    overrides.add("recurrenceIntervalUnit");
+  } else {
+    if (parsed.data.recurrenceIntervalValue !== undefined) {
+      updates.recurrenceIntervalValue = parsed.data.recurrenceIntervalValue;
+      overrides.add("recurrenceIntervalValue");
+    }
+    if (parsed.data.recurrenceIntervalUnit !== undefined) {
+      updates.recurrenceIntervalUnit = parsed.data.recurrenceIntervalUnit;
+      overrides.add("recurrenceIntervalUnit");
+    }
+  }
 
   updates.manualOverrideFields = Array.from(overrides);
 
@@ -105,6 +137,34 @@ export async function PATCH(
     .set(updates)
     .where(eq(transactions.id, id))
     .returning();
+
+  if (parsed.data.saveMerchantRule && updated.merchant.trim()) {
+    const pattern = updated.merchant.trim().toLowerCase();
+    await db
+      .insert(merchantRules)
+      .values({
+        id: `rule_${crypto.randomUUID()}`,
+        matchPattern: pattern,
+        normalizedMerchant: updated.merchant.trim(),
+        categoryId: updated.categoryId ?? null,
+        accountId: updated.accountId ?? null,
+        isRecurring: updated.isRecurring,
+        recurrenceIntervalValue: updated.recurrenceIntervalValue,
+        recurrenceIntervalUnit: updated.recurrenceIntervalUnit,
+      })
+      .onConflictDoUpdate({
+        target: merchantRules.matchPattern,
+        set: {
+          normalizedMerchant: updated.merchant.trim(),
+          categoryId: updated.categoryId ?? null,
+          accountId: updated.accountId ?? null,
+          isRecurring: updated.isRecurring,
+          recurrenceIntervalValue: updated.recurrenceIntervalValue,
+          recurrenceIntervalUnit: updated.recurrenceIntervalUnit,
+          updatedAt: new Date(),
+        },
+      });
+  }
 
   return NextResponse.json({ transaction: updated });
 }

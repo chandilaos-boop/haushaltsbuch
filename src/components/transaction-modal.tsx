@@ -50,6 +50,16 @@ export function TransactionModal({
   const [status, setStatus] = useState<TransactionDTO["status"]>(
     initial?.status ?? "confirmed"
   );
+  const [isRecurring, setIsRecurring] = useState<boolean>(
+    initial?.isRecurring ?? false
+  );
+  const [intervalValue, setIntervalValue] = useState<string>(
+    String(initial?.recurrenceIntervalValue ?? 1)
+  );
+  const [intervalUnit, setIntervalUnit] = useState<
+    "days" | "weeks" | "months" | "years"
+  >(initial?.recurrenceIntervalUnit ?? "months");
+  const [saveMerchantRule, setSaveMerchantRule] = useState<boolean>(false);
   const [note, setNote] = useState(initial?.note ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -69,6 +79,10 @@ export function TransactionModal({
 
     setSaving(true);
     try {
+      const parsedInterval = Math.max(
+        1,
+        Math.min(365, Number.parseInt(intervalValue, 10) || 1)
+      );
       const payload = {
         occurredAt,
         amountCents,
@@ -79,6 +93,10 @@ export function TransactionModal({
         categoryId: categoryId || null,
         accountId: accountId || null,
         status,
+        isRecurring,
+        recurrenceIntervalValue: isRecurring ? parsedInterval : null,
+        recurrenceIntervalUnit: isRecurring ? intervalUnit : null,
+        saveMerchantRule,
       };
 
       const res = await fetch(
@@ -258,6 +276,79 @@ export function TransactionModal({
                 ))}
               </select>
             </div>
+          </div>
+
+          {/* Einmalig vs. Wiederkehrend (Fixkosten) */}
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[var(--text-muted)]">
+                Zahlungsrhythmus
+              </span>
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-[var(--surface-muted)] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setIsRecurring(false)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                    !isRecurring
+                      ? "bg-[var(--surface)] text-[var(--text)] shadow-xs"
+                      : "text-[var(--text-muted)]"
+                  }`}
+                >
+                  Einmalig
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsRecurring(true)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                    isRecurring
+                      ? "bg-[var(--surface)] text-[var(--text)] shadow-xs"
+                      : "text-[var(--text-muted)]"
+                  }`}
+                >
+                  Wiederkehrend
+                </button>
+              </div>
+            </div>
+
+            {isRecurring && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-[var(--text-muted)]">Alle</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={intervalValue}
+                  onChange={(e) => setIntervalValue(e.target.value)}
+                  className="w-20 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs tabular-nums outline-none"
+                />
+                <select
+                  value={intervalUnit}
+                  onChange={(e) =>
+                    setIntervalUnit(
+                      e.target.value as "days" | "weeks" | "months" | "years"
+                    )
+                  }
+                  className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs outline-none"
+                >
+                  <option value="days">Tage</option>
+                  <option value="weeks">Wochen</option>
+                  <option value="months">Monate</option>
+                  <option value="years">Jahre</option>
+                </select>
+              </div>
+            )}
+
+            <label className="flex items-center gap-2 text-xs text-[var(--text-muted)] pt-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={saveMerchantRule}
+                onChange={(e) => setSaveMerchantRule(e.target.checked)}
+              />
+              <span>
+                Als Standard-Regel für diesen Händler speichern (Kategorie &
+                Rhythmus künftig automatisch)
+              </span>
+            </label>
           </div>
 
           <div>

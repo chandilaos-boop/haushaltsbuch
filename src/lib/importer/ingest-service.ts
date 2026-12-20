@@ -3,12 +3,14 @@ import { and, eq, gte, lte } from "drizzle-orm";
 import type { AppDatabase } from "@/db/client";
 import {
   importRuns,
+  merchantRules,
   rawNotifications,
   transactions,
   transactionSources,
 } from "@/db/schema";
 import { parseNotificationsMarkdown, type ExtractedNotificationEntry } from "./markdown-reader";
 import { parseNotification } from "@/lib/parser/notification-parser";
+import { findMatchingMerchantRule } from "@/lib/finance/merchant-rules";
 
 export interface IngestResult {
   importRunId: string;
@@ -45,6 +47,8 @@ export async function ingestEntries(
     totalEntries: params.entries.length,
     checkpoint: params.checkpoint ?? null,
   });
+
+  const allMerchantRules = await db.select().from(merchantRules);
 
   let newEntries = 0;
   let createdTransactions = 0;
@@ -234,7 +238,24 @@ export async function ingestEntries(
         }
       }
 
-      // 3. Create new transaction
+      // 3. Apply merchant rules database before creating new transaction
+      const matchedRule = findMatchingMerchantRule(
+        allMerchantRules,
+        parsed.merchant,
+        entry.rawText
+      );
+      const finalMerchant =
+        matchedRule?.normalizedMerchant?.trim() || parsed.merchant;
+      const finalCategoryId = matchedRule?.categoryId ?? parsed.categoryId;
+      const finalAccountId = matchedRule?.accountId ?? parsed.accountId;
+      const isRecurring = matchedRule?.isRecurring ?? false;
+      const recurrenceIntervalValue = isRecurring
+        ? (matchedRule?.recurrenceIntervalValue ?? 1)
+        : null;
+      const recurrenceIntervalUnit = isRecurring
+        ? (matchedRule?.recurrenceIntervalUnit ?? "months")
+        : null;
+
       const txId = `tx_${crypto.randomUUID()}`;
       await db.insert(transactions).values({
         id: txId,
@@ -242,13 +263,16 @@ export async function ingestEntries(
         amountCents: parsed.amountCents,
         currency: parsed.currency,
         type: parsed.type,
-        merchant: parsed.merchant,
+        merchant: finalMerchant,
         note: "",
-        categoryId: parsed.categoryId,
-        accountId: parsed.accountId,
+        categoryId: finalCategoryId,
+        accountId: finalAccountId,
         status: parsed.txStatus,
         isManual: false,
         manualOverrideFields: [],
+        isRecurring,
+        recurrenceIntervalValue,
+        recurrenceIntervalUnit,
         isDemo: false,
       });
 

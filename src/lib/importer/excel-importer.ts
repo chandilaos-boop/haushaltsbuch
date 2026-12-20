@@ -516,10 +516,35 @@ export async function importExcelWorkbook(
     startedAt: new Date(),
   });
 
-  const [allCategories, allAccounts] = await Promise.all([
+  const [allCategories, allAccounts, existingKeysRows] = await Promise.all([
     db.select().from(categories),
     db.select().from(accounts),
+    db.select({ entryKey: rawNotifications.entryKey }).from(rawNotifications),
   ]);
+  const existingKeys = new Set(existingKeysRows.map((r) => r.entryKey));
+
+  const pendingRawInserts: Array<typeof rawNotifications.$inferInsert> = [];
+  const pendingTxInserts: Array<typeof transactions.$inferInsert> = [];
+  const pendingSourceInserts: Array<typeof transactionSources.$inferInsert> = [];
+
+  async function flushBatches() {
+    const CHUNK = 100;
+    for (let i = 0; i < pendingRawInserts.length; i += CHUNK) {
+      await db
+        .insert(rawNotifications)
+        .values(pendingRawInserts.slice(i, i + CHUNK))
+        .onConflictDoNothing();
+    }
+    for (let i = 0; i < pendingTxInserts.length; i += CHUNK) {
+      await db.insert(transactions).values(pendingTxInserts.slice(i, i + CHUNK));
+    }
+    for (let i = 0; i < pendingSourceInserts.length; i += CHUNK) {
+      await db
+        .insert(transactionSources)
+        .values(pendingSourceInserts.slice(i, i + CHUNK))
+        .onConflictDoNothing();
+    }
+  }
 
   const targetSheets = wb.worksheets.filter((ws) => {
     if (params.sheetNames && params.sheetNames.length > 0) {
@@ -640,21 +665,21 @@ export async function importExcelWorkbook(
           occurrenceCounts.set(contentHash, rank);
           const entryKey = sha256(`${contentHash}#${rank}`);
 
-          const existing = await db
-            .select({ id: rawNotifications.id })
-            .from(rawNotifications)
-            .where(eq(rawNotifications.entryKey, entryKey))
-            .limit(1);
-
-          if (existing.length > 0) {
+          if (existingKeys.has(entryKey)) {
             skippedDuplicates++;
             continue;
           }
+          existingKeys.add(entryKey);
 
           const occurredAt = berlinWallTimeToUtc(mc.year, mc.month, 1, 12, 0, 0);
           const rawId = `raw_${crypto.randomUUID()}`;
+          const isFixkosten =
+            txType === "expense" &&
+            ["fixkosten", "wohnen", "versicherungen", "verträge", "abos"].includes(
+              currentSection
+            );
 
-          await db.insert(rawNotifications).values({
+          pendingRawInserts.push({
             id: rawId,
             entryKey,
             contentHash,
@@ -668,7 +693,7 @@ export async function importExcelWorkbook(
           });
 
           const txId = `tx_${crypto.randomUUID()}`;
-          await db.insert(transactions).values({
+          pendingTxInserts.push({
             id: txId,
             occurredAt,
             amountCents: parsedAmt.amountCents,
@@ -681,10 +706,13 @@ export async function importExcelWorkbook(
             status: "confirmed",
             isManual: false,
             manualOverrideFields: [],
+            isRecurring: isFixkosten,
+            recurrenceIntervalValue: isFixkosten ? 1 : null,
+            recurrenceIntervalUnit: isFixkosten ? "months" : null,
             isDemo: false,
           });
 
-          await db.insert(transactionSources).values({
+          pendingSourceInserts.push({
             id: `src_${crypto.randomUUID()}`,
             transactionId: txId,
             rawNotificationId: rawId,
@@ -781,23 +809,18 @@ export async function importExcelWorkbook(
       occurrenceCounts.set(contentHash, rank);
       const entryKey = sha256(`${contentHash}#${rank}`);
 
-      const existing = await db
-        .select({ id: rawNotifications.id })
-        .from(rawNotifications)
-        .where(eq(rawNotifications.entryKey, entryKey))
-        .limit(1);
-
-      if (existing.length > 0) {
+      if (existingKeys.has(entryKey)) {
         skippedDuplicates++;
         continue;
       }
+      existingKeys.add(entryKey);
 
       const occurredAt = parseExcelDate(dateCell);
       const parsedAmt = parseExcelAmount(amountCell);
       const rawId = `raw_${crypto.randomUUID()}`;
 
       if (!occurredAt || !parsedAmt) {
-        await db.insert(rawNotifications).values({
+        pendingRawInserts.push({
           id: rawId,
           entryKey,
           contentHash,
@@ -870,7 +893,7 @@ export async function importExcelWorkbook(
         defaultProvider
       );
 
-      await db.insert(rawNotifications).values({
+      pendingRawInserts.push({
         id: rawId,
         entryKey,
         contentHash,
@@ -884,7 +907,7 @@ export async function importExcelWorkbook(
       });
 
       const txId = `tx_${crypto.randomUUID()}`;
-      await db.insert(transactions).values({
+      pendingTxInserts.push({
         id: txId,
         occurredAt,
         amountCents: parsedAmt.amountCents,
@@ -897,10 +920,13 @@ export async function importExcelWorkbook(
         status: "confirmed",
         isManual: false,
         manualOverrideFields: [],
+        isRecurring: false,
+        recurrenceIntervalValue: null,
+        recurrenceIntervalUnit: null,
         isDemo: false,
       });
 
-      await db.insert(transactionSources).values({
+      pendingSourceInserts.push({
         id: `src_${crypto.randomUUID()}`,
         transactionId: txId,
         rawNotificationId: rawId,
@@ -910,6 +936,8 @@ export async function importExcelWorkbook(
       importedRows++;
     }
   }
+
+  await flushBatches();
 
   await db
     .update(importRuns)

@@ -8,6 +8,7 @@ export interface SummaryTransactionInput {
   type: string; // income | expense | refund | transfer
   categoryId: string | null;
   status: string; // confirmed | needs_review | pending_card | ignored
+  isRecurring?: boolean;
   isDemo?: boolean;
 }
 
@@ -48,6 +49,8 @@ export interface MonthlySummary {
   grossExpenseCents: number;
   refundCents: number;
   netExpenseCents: number;
+  recurringExpenseCents: number;
+  oneTimeExpenseCents: number;
   surplusCents: number;
   budgetCents: number | null;
   budgetRelevantNetExpenseCents: number;
@@ -78,6 +81,8 @@ export function computeMonthlySummary(params: {
   let incomeCents = 0;
   let grossExpenseCents = 0;
   let refundCents = 0;
+  let recurringExpenseCents = 0;
+  let oneTimeExpenseCents = 0;
   let budgetRelevantNetExpenseCents = 0;
   let transferCount = 0;
   let pendingCardCount = 0;
@@ -152,8 +157,18 @@ export function computeMonthlySummary(params: {
       const delta = tx.type === "expense" ? tx.amountCents : -tx.amountCents;
       if (tx.type === "expense") {
         grossExpenseCents += tx.amountCents;
+        if (tx.isRecurring) {
+          recurringExpenseCents += tx.amountCents;
+        } else {
+          oneTimeExpenseCents += tx.amountCents;
+        }
       } else {
         refundCents += tx.amountCents;
+        if (tx.isRecurring) {
+          recurringExpenseCents -= tx.amountCents;
+        } else {
+          oneTimeExpenseCents -= tx.amountCents;
+        }
       }
 
       if (isBudgetRelevant) {
@@ -209,6 +224,8 @@ export function computeMonthlySummary(params: {
     grossExpenseCents,
     refundCents,
     netExpenseCents,
+    recurringExpenseCents,
+    oneTimeExpenseCents,
     surplusCents,
     budgetCents,
     budgetRelevantNetExpenseCents,

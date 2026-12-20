@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Download,
   Upload,
@@ -8,10 +8,12 @@ import {
   Trash2,
   Sparkles,
   FileSpreadsheet,
+  Plus,
 } from "lucide-react";
 import { parseUserAmountToCents } from "@/lib/finance/money";
 import { formatBerlinDateTime } from "@/lib/finance/timezone";
-import type { ImportRunDTO } from "./types";
+import { formatRecurrenceLabel } from "@/lib/finance/merchant-rules";
+import type { CategoryDTO, ImportRunDTO, MerchantRuleDTO } from "./types";
 
 interface ExcelSheetPreview {
   name: string;
@@ -25,6 +27,7 @@ export function SettingsPanel({
   month,
   currentBudgetCents,
   importRuns,
+  categories,
   hasDemoData,
   onChanged,
   onLogout,
@@ -32,6 +35,7 @@ export function SettingsPanel({
   month: string;
   currentBudgetCents: number | null;
   importRuns: ImportRunDTO[];
+  categories: CategoryDTO[];
   hasDemoData: boolean;
   onChanged: () => void;
   onLogout: () => void;
@@ -61,6 +65,77 @@ export function SettingsPanel({
 
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const [rules, setRules] = useState<MerchantRuleDTO[]>([]);
+  const [rulePattern, setRulePattern] = useState("");
+  const [ruleCategoryId, setRuleCategoryId] = useState("cat_lebensmittel");
+  const [ruleRecurring, setRuleRecurring] = useState(false);
+  const [ruleIntervalVal, setRuleIntervalVal] = useState("1");
+  const [ruleIntervalUnit, setRuleIntervalUnit] = useState<
+    "days" | "weeks" | "months" | "years"
+  >("months");
+  const [ruleApplyExisting, setRuleApplyExisting] = useState(true);
+  const [ruleMsg, setRuleMsg] = useState<string | null>(null);
+
+  const loadRules = useCallback(async () => {
+    const res = await fetch("/api/merchant-rules");
+    if (res.ok) {
+      const data = (await res.json()) as { rules: MerchantRuleDTO[] };
+      setRules(data.rules);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadRules();
+  }, [loadRules]);
+
+  async function handleSaveRule(e: React.FormEvent) {
+    e.preventDefault();
+    if (!rulePattern.trim()) return;
+    setRuleMsg(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/merchant-rules", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          matchPattern: rulePattern.trim(),
+          categoryId: ruleCategoryId || null,
+          isRecurring: ruleRecurring,
+          recurrenceIntervalValue: ruleRecurring
+            ? Math.max(1, Number.parseInt(ruleIntervalVal, 10) || 1)
+            : null,
+          recurrenceIntervalUnit: ruleRecurring ? ruleIntervalUnit : null,
+          applyToExisting: ruleApplyExisting,
+        }),
+      });
+      const data = (await res.json()) as {
+        updatedTransactionsCount?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        setRuleMsg(data.error || "Speichern fehlgeschlagen.");
+        return;
+      }
+      setRulePattern("");
+      setRuleMsg(
+        `Regel gespeichert${
+          data.updatedTransactionsCount
+            ? ` (${data.updatedTransactionsCount} bestehende Buchung(en) aktualisiert)`
+            : ""
+        }.`
+      );
+      await loadRules();
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteRule(id: string) {
+    await fetch(`/api/merchant-rules/${id}`, { method: "DELETE" });
+    await loadRules();
+  }
 
   async function saveBudget(e: React.FormEvent) {
     e.preventDefault();
@@ -298,6 +373,143 @@ export function SettingsPanel({
         </form>
         {budgetMsg && (
           <p className="text-xs text-teal-600 dark:text-teal-400">{budgetMsg}</p>
+        )}
+      </section>
+
+      {/* Händler-Regeln-Datenbank */}
+      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
+        <div>
+          <h3 className="text-sm font-semibold">
+            Händler-Regeln (Standardkategorie & Fixkosten)
+          </h3>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">
+            Lege fest, in welche Kategorie und mit welchem Zahlungsrhythmus ein
+            Händler künftig automatisch verbucht wird (z. B.{" "}
+            <code className="font-mono">APPLE.COM/BILL</code> oder{" "}
+            <code className="font-mono">SP KAUFWEISE.DE</code>).
+          </p>
+        </div>
+
+        <form onSubmit={handleSaveRule} className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input
+              type="text"
+              required
+              placeholder="Händler / Suchbegriff (z. B. REWE)"
+              value={rulePattern}
+              onChange={(e) => setRulePattern(e.target.value)}
+              className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs outline-none"
+            />
+            <select
+              value={ruleCategoryId}
+              onChange={(e) => setRuleCategoryId(e.target.value)}
+              className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs outline-none"
+            >
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={ruleRecurring}
+                onChange={(e) => setRuleRecurring(e.target.checked)}
+              />
+              <span>Wiederkehrend (Fixkosten)</span>
+            </label>
+
+            {ruleRecurring && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-[var(--text-muted)]">alle</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={ruleIntervalVal}
+                  onChange={(e) => setRuleIntervalVal(e.target.value)}
+                  className="w-16 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs tabular-nums"
+                />
+                <select
+                  value={ruleIntervalUnit}
+                  onChange={(e) =>
+                    setRuleIntervalUnit(
+                      e.target.value as "days" | "weeks" | "months" | "years"
+                    )
+                  }
+                  className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs"
+                >
+                  <option value="days">Tage</option>
+                  <option value="weeks">Wochen</option>
+                  <option value="months">Monate</option>
+                  <option value="years">Jahre</option>
+                </select>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={ruleApplyExisting}
+                onChange={(e) => setRuleApplyExisting(e.target.checked)}
+              />
+              <span>Auch auf bestehende Buchungen anwenden</span>
+            </label>
+            <button
+              type="submit"
+              disabled={busy || !rulePattern.trim()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-950 px-3.5 py-2 text-xs font-medium hover:opacity-90 disabled:opacity-50"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Regel speichern
+            </button>
+          </div>
+        </form>
+
+        {ruleMsg && (
+          <p className="text-xs text-teal-600 dark:text-teal-400">{ruleMsg}</p>
+        )}
+
+        {rules.length > 0 && (
+          <div className="divide-y divide-[var(--border)] text-xs border-t border-[var(--border)] pt-2">
+            {rules.map((r) => {
+              const cat = categories.find((c) => c.id === r.categoryId);
+              return (
+                <div
+                  key={r.id}
+                  className="py-2 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <span className="font-mono font-medium">
+                      {r.matchPattern}
+                    </span>
+                    <span className="text-[var(--text-muted)] ml-2">
+                      → {cat?.name ?? "Keine Kategorie"} ·{" "}
+                      {formatRecurrenceLabel(
+                        r.isRecurring,
+                        r.recurrenceIntervalValue,
+                        r.recurrenceIntervalUnit
+                      )}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteRule(r.id)}
+                    className="rounded-lg p-1 text-[var(--text-muted)] hover:text-red-600 hover:bg-[var(--surface-muted)]"
+                    aria-label="Regel löschen"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         )}
       </section>
 

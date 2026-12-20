@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   LayoutDashboard,
+  CalendarRange,
   List,
   Inbox,
   Settings,
@@ -18,8 +19,10 @@ import {
   Pencil,
   Trash2,
   AlertCircle,
+  Repeat,
 } from "lucide-react";
 import { formatCents } from "@/lib/finance/money";
+import { formatRecurrenceLabel } from "@/lib/finance/merchant-rules";
 import {
   formatBerlinDateTime,
   formatBerlinMonthLabel,
@@ -29,13 +32,14 @@ import { CategoryBreakdownList, DailySpendingChart } from "./charts";
 import { TransactionModal } from "./transaction-modal";
 import { ReviewPanel } from "./review-panel";
 import { SettingsPanel } from "./settings-panel";
+import { YearlyPanel } from "./yearly-panel";
 import type {
   DashboardPayload,
   RawNotificationDTO,
   TransactionDTO,
 } from "./types";
 
-type TabKey = "overview" | "transactions" | "review" | "settings";
+type TabKey = "overview" | "yearly" | "transactions" | "review" | "settings";
 
 function shiftMonth(monthKey: string, delta: number): string {
   const [y, m] = monthKey.split("-").map(Number);
@@ -142,6 +146,10 @@ export function HaushaltsbuchApp() {
     const next = !isDark;
     setIsDark(next);
     document.documentElement.classList.toggle("dark", next);
+    const color = next ? "#09090b" : "#f8fafc";
+    document
+      .querySelectorAll('meta[name="theme-color"]')
+      .forEach((m) => m.setAttribute("content", color));
     try {
       localStorage.setItem("hb-theme", next ? "dark" : "light");
     } catch {
@@ -187,7 +195,8 @@ export function HaushaltsbuchApp() {
     icon: typeof LayoutDashboard;
     badge?: number;
   }> = [
-    { key: "overview", label: "Übersicht", icon: LayoutDashboard },
+    { key: "overview", label: "Monat", icon: LayoutDashboard },
+    { key: "yearly", label: "Jahr", icon: CalendarRange },
     { key: "transactions", label: "Buchungen", icon: List },
     {
       key: "review",
@@ -195,7 +204,7 @@ export function HaushaltsbuchApp() {
       icon: Inbox,
       badge: openReviewTotal > 0 ? openReviewTotal : undefined,
     },
-    { key: "settings", label: "Einstellungen", icon: Settings },
+    { key: "settings", label: "Mehr", icon: Settings },
   ];
 
   const budgetPct =
@@ -271,8 +280,14 @@ export function HaushaltsbuchApp() {
 
       {/* Main Content */}
       <div className="flex-1 lg:pl-64 pb-24 lg:pb-10">
+        {/* Solid iOS Status Bar / Top-Edge Shield to prevent Liquid Glass color bleed */}
+        <div
+          aria-hidden="true"
+          className="fixed inset-x-0 top-0 z-40 h-[max(env(safe-area-inset-top),12px)] bg-[var(--bg)] pointer-events-none lg:hidden"
+        />
+
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)] px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+1.1rem)] pb-3">
+        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)] px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+0.85rem)] pb-3">
           <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
             {/* Month Switcher */}
             <div className="flex items-center gap-1 min-w-0">
@@ -432,11 +447,13 @@ export function HaushaltsbuchApp() {
                   <p className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums mt-2">
                     {formatCents(summary.netExpenseCents)}
                   </p>
-                  {summary.refundCents > 0 && (
-                    <p className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
-                      abzgl. {formatCents(summary.refundCents)} Erstattungen
-                    </p>
-                  )}
+                  <p className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
+                    Fix: {formatCents(summary.recurringExpenseCents)} · Einmalig:{" "}
+                    {formatCents(summary.oneTimeExpenseCents)}
+                    {summary.refundCents > 0
+                      ? ` · Erstattungen: ${formatCents(summary.refundCents)}`
+                      : ""}
+                  </p>
                 </div>
 
                 <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
@@ -564,6 +581,17 @@ export function HaushaltsbuchApp() {
             </div>
           )}
 
+          {/* TAB: YEARLY */}
+          {tab === "yearly" && (
+            <YearlyPanel
+              initialYear={Number.parseInt(month.slice(0, 4), 10) || 2026}
+              onSelectMonth={(mKey) => {
+                setMonth(mKey);
+                setTab("overview");
+              }}
+            />
+          )}
+
           {/* TAB: TRANSACTIONS */}
           {tab === "transactions" && (
             <div className="space-y-4">
@@ -652,6 +680,16 @@ export function HaushaltsbuchApp() {
                             {tx.isDemo && (
                               <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">
                                 DEMO
+                              </span>
+                            )}
+                            {tx.isRecurring && (
+                              <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-teal-500/10 text-teal-700 dark:text-teal-300">
+                                <Repeat className="h-2.5 w-2.5" />
+                                {formatRecurrenceLabel(
+                                  tx.isRecurring,
+                                  tx.recurrenceIntervalValue,
+                                  tx.recurrenceIntervalUnit
+                                )}
                               </span>
                             )}
                             {tx.type === "transfer" && (
@@ -744,6 +782,7 @@ export function HaushaltsbuchApp() {
               month={month}
               currentBudgetCents={summary?.budgetCents ?? null}
               importRuns={dashboard?.recentImportRuns ?? []}
+              categories={dashboard?.categories ?? []}
               hasDemoData={Boolean(summary?.hasDemoData)}
               onChanged={() => void fetchAll()}
               onLogout={() => void handleLogout()}
@@ -754,7 +793,7 @@ export function HaushaltsbuchApp() {
 
       {/* Mobile Bottom Navigation */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.key;

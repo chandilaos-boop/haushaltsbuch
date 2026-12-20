@@ -16,6 +16,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
     { media: "(prefers-color-scheme: dark)", color: "#09090b" },
@@ -27,9 +28,13 @@ const themeInitScript = `
   try {
     var saved = localStorage.getItem('hb-theme');
     var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    if (saved === 'dark' || (!saved && prefersDark)) {
+    var isDark = saved === 'dark' || (!saved && prefersDark);
+    if (isDark) {
       document.documentElement.classList.add('dark');
     }
+    var color = isDark ? '#09090b' : '#f8fafc';
+    var metas = document.querySelectorAll('meta[name="theme-color"]');
+    metas.forEach(function(m) { m.setAttribute('content', color); });
   } catch (e) {}
 })();
 `;

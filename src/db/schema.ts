@@ -105,6 +105,9 @@ export const transactions = pgTable(
       .$type<string[]>()
       .notNull()
       .default([]),
+    isRecurring: boolean("is_recurring").notNull().default(false),
+    recurrenceIntervalValue: integer("recurrence_interval_value"),
+    recurrenceIntervalUnit: text("recurrence_interval_unit"), // days | weeks | months | years
     isDemo: boolean("is_demo").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -161,6 +164,31 @@ export const budgets = pgTable(
   (table) => [uniqueIndex("budgets_month_uidx").on(table.month)]
 );
 
+export const merchantRules = pgTable(
+  "merchant_rules",
+  {
+    id: text("id").primaryKey(),
+    matchPattern: text("match_pattern").notNull(),
+    normalizedMerchant: text("normalized_merchant"),
+    categoryId: text("category_id").references(() => categories.id, {
+      onDelete: "set null",
+    }),
+    accountId: text("account_id").references(() => accounts.id, {
+      onDelete: "set null",
+    }),
+    isRecurring: boolean("is_recurring").notNull().default(false),
+    recurrenceIntervalValue: integer("recurrence_interval_value"),
+    recurrenceIntervalUnit: text("recurrence_interval_unit"), // days | weeks | months | years
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [uniqueIndex("merchant_rules_pattern_uidx").on(table.matchPattern)]
+);
+
 export type Account = typeof accounts.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type ImportRun = typeof importRuns.$inferSelect;
@@ -168,3 +196,4 @@ export type RawNotification = typeof rawNotifications.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
 export type TransactionSource = typeof transactionSources.$inferSelect;
 export type Budget = typeof budgets.$inferSelect;
+export type MerchantRule = typeof merchantRules.$inferSelect;

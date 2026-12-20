@@ -29,8 +29,46 @@ export interface TransactionDTO {
   status: "confirmed" | "needs_review" | "pending_card" | "ignored";
   isManual: boolean;
   manualOverrideFields: string[];
+  isRecurring: boolean;
+  recurrenceIntervalValue: number | null;
+  recurrenceIntervalUnit: "days" | "weeks" | "months" | "years" | null;
   isDemo: boolean;
   sourceCount?: number;
+}
+
+export interface MerchantRuleDTO {
+  id: string;
+  matchPattern: string;
+  normalizedMerchant: string | null;
+  categoryId: string | null;
+  accountId: string | null;
+  isRecurring: boolean;
+  recurrenceIntervalValue: number | null;
+  recurrenceIntervalUnit: "days" | "weeks" | "months" | "years" | null;
+}
+
+export interface YearlyMonthRow {
+  month: string;
+  incomeCents: number;
+  netExpenseCents: number;
+  recurringExpenseCents: number;
+  oneTimeExpenseCents: number;
+  surplusCents: number;
+  budgetCents: number | null;
+  savingsRatePct: number | null;
+}
+
+export interface YearlySummaryPayload {
+  year: number;
+  totals: {
+    incomeCents: number;
+    netExpenseCents: number;
+    recurringExpenseCents: number;
+    oneTimeExpenseCents: number;
+    surplusCents: number;
+    savingsRatePct: number | null;
+  };
+  months: YearlyMonthRow[];
 }
 
 export interface ImportRunDTO {

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { and, desc, eq, gte, lt } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { transactions, transactionSources } from "@/db/schema";
+import { merchantRules, transactions, transactionSources } from "@/db/schema";
 import { requireOwnerSession } from "@/lib/auth";
 import {
   getBerlinMonthRange,
@@ -23,6 +23,13 @@ const createTxSchema = z.object({
     .enum(["confirmed", "needs_review", "pending_card", "ignored"])
     .optional()
     .default("confirmed"),
+  isRecurring: z.boolean().optional().default(false),
+  recurrenceIntervalValue: z.number().int().positive().max(365).nullable().optional(),
+  recurrenceIntervalUnit: z
+    .enum(["days", "weeks", "months", "years"])
+    .nullable()
+    .optional(),
+  saveMerchantRule: z.boolean().optional().default(false),
 });
 
 export async function GET(request: Request) {
@@ -112,6 +119,14 @@ export async function POST(request: Request) {
   const id = `tx_${crypto.randomUUID()}`;
   const now = new Date();
 
+  const isRecurring = parsed.data.isRecurring;
+  const intervalValue = isRecurring
+    ? (parsed.data.recurrenceIntervalValue ?? 1)
+    : null;
+  const intervalUnit = isRecurring
+    ? (parsed.data.recurrenceIntervalUnit ?? "months")
+    : null;
+
   const [created] = await db
     .insert(transactions)
     .values({
@@ -136,12 +151,46 @@ export async function POST(request: Request) {
         "categoryId",
         "accountId",
         "status",
+        "isRecurring",
+        "recurrenceIntervalValue",
+        "recurrenceIntervalUnit",
       ],
+      isRecurring,
+      recurrenceIntervalValue: intervalValue,
+      recurrenceIntervalUnit: intervalUnit,
       isDemo: false,
       createdAt: now,
       updatedAt: now,
     })
     .returning();
+
+  if (parsed.data.saveMerchantRule && parsed.data.merchant.trim()) {
+    const pattern = parsed.data.merchant.trim().toLowerCase();
+    await db
+      .insert(merchantRules)
+      .values({
+        id: `rule_${crypto.randomUUID()}`,
+        matchPattern: pattern,
+        normalizedMerchant: parsed.data.merchant.trim(),
+        categoryId: parsed.data.categoryId ?? null,
+        accountId: parsed.data.accountId ?? null,
+        isRecurring,
+        recurrenceIntervalValue: intervalValue,
+        recurrenceIntervalUnit: intervalUnit,
+      })
+      .onConflictDoUpdate({
+        target: merchantRules.matchPattern,
+        set: {
+          normalizedMerchant: parsed.data.merchant.trim(),
+          categoryId: parsed.data.categoryId ?? null,
+          accountId: parsed.data.accountId ?? null,
+          isRecurring,
+          recurrenceIntervalValue: intervalValue,
+          recurrenceIntervalUnit: intervalUnit,
+          updatedAt: new Date(),
+        },
+      });
+  }
 
   return NextResponse.json({ transaction: created }, { status: 201 });
 }
