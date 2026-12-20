@@ -3,13 +3,14 @@ import { parseNotificationsMarkdown } from "@/lib/importer/markdown-reader";
 import { parseNotification } from "@/lib/parser/notification-parser";
 
 describe("Markdown-Reader & Provider-Parser", () => {
-  it("erkennt das beobachtete reale Obsidian-Format inkl. leerem Testeintrag und realer N26-Meldung", () => {
+  it("erkennt das beobachtete reale Obsidian-Format inkl. leerem Testeintrag, N26 und Trade Republic", () => {
     const realObserved = [
       "- **19.12.2026, 22:03** (): ",
       "- **20.12.2026, 08:21N26** (): Deine Zahlung über 22,00 € bei APPLE.COM/BILL war erfolgreich.",
+      "- **20.12.2026, 10:30** (Trade Republic): 20,55 € bei SP KAUFWEISE.DE ausgegeben.",
     ].join("\n");
     const read = parseNotificationsMarkdown(realObserved);
-    expect(read.entries).toHaveLength(2);
+    expect(read.entries).toHaveLength(3);
     expect(read.entries[0].format).toBe("obsidian_bullet");
 
     const parsedEmpty = parseNotification(read.entries[0]);
@@ -28,6 +29,19 @@ describe("Markdown-Reader & Provider-Parser", () => {
       txStatus: "confirmed",
       merchant: "APPLE.COM/BILL",
       categoryId: "cat_abos",
+    });
+
+    expect(read.entries[2].sourceApp).toBe("Trade Republic");
+    const parsedTR = parseNotification(read.entries[2]);
+    expect(parsedTR).toMatchObject({
+      status: "parsed",
+      provider: "trade_republic",
+      accountId: "acc_trade_republic",
+      amountCents: 2055,
+      currency: "EUR",
+      type: "expense",
+      txStatus: "confirmed",
+      merchant: "SP KAUFWEISE.DE",
     });
   });
 

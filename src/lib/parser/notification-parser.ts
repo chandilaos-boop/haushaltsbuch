@@ -65,7 +65,7 @@ const INCOME_RE =
   /\b(gehalt|lohn|bezüge|eingang|eingegangen|geld\s+erhalten|du\s+hast\s+.*\s+erhalten|überweisung\s+erhalten|zahlung\s+erhalten|dividende|zinsen|gutschrift|auszahlung\s+erhalten|received)\b/i;
 
 const EXPENSE_RE =
-  /\b(bezahlt|kartenzahlung|deine\s+zahlung|zahlung\s+über|zahlung\s+an|zahlung\s+bei|abbuchung|lastschrift|abgebucht|gesendet|überwiesen|ausgabe|kauf|einkauf|belastung|abhebung|bargeld|sent|paid|spent)\b/i;
+  /\b(bezahlt|ausgegeben|kartenzahlung|deine\s+zahlung|zahlung\s+über|zahlung\s+an|zahlung\s+bei|abbuchung|lastschrift|abgebucht|gesendet|überwiesen|ausgabe|kauf|einkauf|belastung|abhebung|bargeld|sent|paid|spent)\b/i;
 
 const INTERNAL_TRANSFER_RE =
   /\b(umbuchung|übertrag|eigene[sn]?\s+konto|tagesgeld|verrechnungskonto|einzahlung\s+auf\s+trade\s+republic|auszahlung\s+von\s+trade\s+republic|paypal[-\s]?aufladung|guthaben\s+aufgeladen|sparplan\s+ausgeführt|space\s+verschoben)\b/i;
