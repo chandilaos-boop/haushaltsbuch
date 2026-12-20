@@ -1,0 +1,104 @@
+-- Live-Haushaltsbuch Initial PostgreSQL Schema
+-- All monetary amounts are stored as positive integer cents (amount_cents).
+
+CREATE TABLE IF NOT EXISTS "accounts" (
+  "id" text PRIMARY KEY NOT NULL,
+  "name" text NOT NULL,
+  "provider" text NOT NULL,
+  "iban_last4" text,
+  "currency" text DEFAULT 'EUR' NOT NULL,
+  "is_active" boolean DEFAULT true NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "categories" (
+  "id" text PRIMARY KEY NOT NULL,
+  "name" text NOT NULL,
+  "kind" text NOT NULL,
+  "color" text DEFAULT '#64748b' NOT NULL,
+  "is_budget_relevant" boolean DEFAULT true NOT NULL,
+  "sort_order" integer DEFAULT 0 NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "import_runs" (
+  "id" text PRIMARY KEY NOT NULL,
+  "source_type" text NOT NULL,
+  "status" text NOT NULL,
+  "started_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "finished_at" timestamp with time zone,
+  "total_entries" integer DEFAULT 0 NOT NULL,
+  "new_entries" integer DEFAULT 0 NOT NULL,
+  "created_transactions" integer DEFAULT 0 NOT NULL,
+  "review_entries" integer DEFAULT 0 NOT NULL,
+  "ignored_entries" integer DEFAULT 0 NOT NULL,
+  "error_count" integer DEFAULT 0 NOT NULL,
+  "error_message" text,
+  "checkpoint" jsonb
+);
+
+CREATE INDEX IF NOT EXISTS "import_runs_started_at_idx" ON "import_runs" ("started_at");
+
+CREATE TABLE IF NOT EXISTS "raw_notifications" (
+  "id" text PRIMARY KEY NOT NULL,
+  "entry_key" text NOT NULL,
+  "content_hash" text NOT NULL,
+  "occurrence_rank" integer DEFAULT 1 NOT NULL,
+  "source_app" text DEFAULT '' NOT NULL,
+  "received_at" timestamp with time zone NOT NULL,
+  "title" text DEFAULT '' NOT NULL,
+  "raw_text" text NOT NULL,
+  "import_run_id" text REFERENCES "import_runs"("id") ON DELETE SET NULL,
+  "parser_status" text DEFAULT 'pending' NOT NULL,
+  "parser_reason" text,
+  "parsed_payload" jsonb,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "raw_notifications_entry_key_uidx" ON "raw_notifications" ("entry_key");
+CREATE INDEX IF NOT EXISTS "raw_notifications_received_at_idx" ON "raw_notifications" ("received_at");
+CREATE INDEX IF NOT EXISTS "raw_notifications_parser_status_idx" ON "raw_notifications" ("parser_status");
+
+CREATE TABLE IF NOT EXISTS "transactions" (
+  "id" text PRIMARY KEY NOT NULL,
+  "occurred_at" timestamp with time zone NOT NULL,
+  "amount_cents" integer NOT NULL,
+  "currency" text DEFAULT 'EUR' NOT NULL,
+  "type" text NOT NULL,
+  "merchant" text NOT NULL,
+  "note" text DEFAULT '' NOT NULL,
+  "category_id" text REFERENCES "categories"("id") ON DELETE SET NULL,
+  "account_id" text REFERENCES "accounts"("id") ON DELETE SET NULL,
+  "status" text DEFAULT 'confirmed' NOT NULL,
+  "is_manual" boolean DEFAULT false NOT NULL,
+  "manual_override_fields" jsonb DEFAULT '[]'::jsonb NOT NULL,
+  "is_demo" boolean DEFAULT false NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS "transactions_occurred_at_idx" ON "transactions" ("occurred_at");
+CREATE INDEX IF NOT EXISTS "transactions_status_idx" ON "transactions" ("status");
+CREATE INDEX IF NOT EXISTS "transactions_type_idx" ON "transactions" ("type");
+
+CREATE TABLE IF NOT EXISTS "transaction_sources" (
+  "id" text PRIMARY KEY NOT NULL,
+  "transaction_id" text NOT NULL REFERENCES "transactions"("id") ON DELETE CASCADE,
+  "raw_notification_id" text NOT NULL REFERENCES "raw_notifications"("id") ON DELETE CASCADE,
+  "relation" text DEFAULT 'primary' NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "transaction_sources_tx_raw_uidx" ON "transaction_sources" ("transaction_id", "raw_notification_id");
+CREATE INDEX IF NOT EXISTS "transaction_sources_raw_idx" ON "transaction_sources" ("raw_notification_id");
+
+CREATE TABLE IF NOT EXISTS "budgets" (
+  "id" text PRIMARY KEY NOT NULL,
+  "month" text NOT NULL,
+  "amount_cents" integer NOT NULL,
+  "currency" text DEFAULT 'EUR' NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "budgets_month_uidx" ON "budgets" ("month");

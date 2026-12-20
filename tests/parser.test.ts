@@ -1,0 +1,117 @@
+import { describe, it, expect } from "vitest";
+import { parseNotificationsMarkdown } from "@/lib/importer/markdown-reader";
+import { parseNotification } from "@/lib/parser/notification-parser";
+
+describe("Markdown-Reader & Provider-Parser", () => {
+  it("erkennt das beobachtete reale Obsidian-Format inkl. leerem Testeintrag und realer N26-Meldung", () => {
+    const realObserved = [
+      "- **19.12.2026, 22:03** (): ",
+      "- **20.12.2026, 08:21N26** (): Deine Zahlung über 22,00 € bei APPLE.COM/BILL war erfolgreich.",
+    ].join("\n");
+    const read = parseNotificationsMarkdown(realObserved);
+    expect(read.entries).toHaveLength(2);
+    expect(read.entries[0].format).toBe("obsidian_bullet");
+
+    const parsedEmpty = parseNotification(read.entries[0]);
+    expect(parsedEmpty.status).toBe("needs_review");
+
+    expect(read.entries[1].sourceApp).toBe("N26");
+    expect(read.entries[1].parseWarning).toBeUndefined();
+    const parsedN26 = parseNotification(read.entries[1]);
+    expect(parsedN26).toMatchObject({
+      status: "parsed",
+      provider: "n26",
+      accountId: "acc_n26",
+      amountCents: 2200,
+      currency: "EUR",
+      type: "expense",
+      txStatus: "confirmed",
+      merchant: "APPLE.COM/BILL",
+      categoryId: "cat_abos",
+    });
+  });
+
+  it("parst N26, comdirect, Trade Republic, PayPal sowie Semikolon-Format und Mehrzeiler", () => {
+    const sample = [
+      "# Bankbenachrichtigungen",
+      "- **19.12.2026, 09:15** (N26): Kartenzahlung – Du hast 24,90 € bei REWE Markt bezahlt.",
+      "- **19.12.2026, 10:00** (comdirect): Gehaltseingang – +3.000,00 € von Arbeitgeber erhalten.",
+      "- **19.12.2026, 12:30** (Trade Republic): Kartenreservierung – 49,00 € bei Shell Tankstelle vorgemerkt.",
+      "19.12.2026 14:10;PayPal;Zahlung gesendet;Du hast 19,99 € an Spotify AB bezahlt",
+      "- **19.12.2026, 15:00** (comdirect): photoTAN – Dein Bestätigungscode lautet 123456.",
+      "- **19.12.2026, 16:00** (PayPal): Erstattung erhalten",
+      "  Du hast eine Erstattung über 12,50 € von Zalando erhalten.",
+      "- **19.12.2026, 17:00** (comdirect): Umbuchung – 500,00 € an Trade Republic überwiesen.",
+    ].join("\n");
+
+    const read = parseNotificationsMarkdown(sample);
+    expect(read.entries).toHaveLength(7);
+
+    const p0 = parseNotification(read.entries[0]);
+    expect(p0).toMatchObject({
+      status: "parsed",
+      provider: "n26",
+      amountCents: 2490,
+      currency: "EUR",
+      type: "expense",
+      txStatus: "confirmed",
+      categoryId: "cat_lebensmittel",
+    });
+
+    const p1 = parseNotification(read.entries[1]);
+    expect(p1).toMatchObject({
+      status: "parsed",
+      provider: "comdirect",
+      amountCents: 300000,
+      type: "income",
+      categoryId: "cat_gehalt",
+    });
+
+    const p2 = parseNotification(read.entries[2]);
+    expect(p2).toMatchObject({
+      status: "parsed",
+      provider: "trade_republic",
+      amountCents: 4900,
+      type: "expense",
+      txStatus: "pending_card",
+    });
+
+    const p3 = parseNotification(read.entries[3]);
+    expect(p3).toMatchObject({
+      status: "parsed",
+      provider: "paypal",
+      amountCents: 1999,
+      type: "expense",
+      categoryId: "cat_abos",
+    });
+
+    // Security / photoTAN ignored
+    const p4 = parseNotification(read.entries[4]);
+    expect(p4.status).toBe("ignored");
+
+    // Multiline refund
+    const p5 = parseNotification(read.entries[5]);
+    expect(p5).toMatchObject({
+      status: "parsed",
+      provider: "paypal",
+      amountCents: 1250,
+      type: "refund",
+    });
+
+    // Internal transfer
+    const p6 = parseNotification(read.entries[6]);
+    expect(p6).toMatchObject({
+      status: "parsed",
+      type: "transfer",
+    });
+  });
+
+  it("rät niemals bei mehrdeutigen Beträgen", () => {
+    const parsed = parseNotification({
+      sourceApp: "N26",
+      title: "Hinweis",
+      rawText: "Option A kostet 15,00 € und Option B kostet 29,00 €.",
+    });
+    expect(parsed.status).toBe("needs_review");
+  });
+});

@@ -1,0 +1,325 @@
+import crypto from "node:crypto";
+import { and, eq, gte, lte } from "drizzle-orm";
+import type { AppDatabase } from "@/db/client";
+import {
+  importRuns,
+  rawNotifications,
+  transactions,
+  transactionSources,
+} from "@/db/schema";
+import { parseNotificationsMarkdown, type ExtractedNotificationEntry } from "./markdown-reader";
+import { parseNotification } from "@/lib/parser/notification-parser";
+
+export interface IngestResult {
+  importRunId: string;
+  status: "success" | "partial" | "failed";
+  totalEntries: number;
+  newEntries: number;
+  createdTransactions: number;
+  linkedTransactions: number;
+  reviewEntries: number;
+  ignoredEntries: number;
+  errorCount: number;
+  errorMessage: string | null;
+}
+
+const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+export async function ingestEntries(
+  db: AppDatabase,
+  params: {
+    sourceType: "markdown_watcher" | "csv_import" | "manual_upload";
+    entries: ExtractedNotificationEntry[];
+    checkpoint?: Record<string, unknown> | null;
+  }
+): Promise<IngestResult> {
+  const importRunId = `imp_${crypto.randomUUID()}`;
+  const startedAt = new Date();
+
+  await db.insert(importRuns).values({
+    id: importRunId,
+    sourceType: params.sourceType,
+    status: "running",
+    startedAt,
+    totalEntries: params.entries.length,
+    checkpoint: params.checkpoint ?? null,
+  });
+
+  let newEntries = 0;
+  let createdTransactions = 0;
+  let linkedTransactions = 0;
+  let reviewEntries = 0;
+  let ignoredEntries = 0;
+  let errorCount = 0;
+  const errors: string[] = [];
+
+  for (const entry of params.entries) {
+    try {
+      // Idempotency check by deterministic entryKey
+      const existing = await db
+        .select({ id: rawNotifications.id })
+        .from(rawNotifications)
+        .where(eq(rawNotifications.entryKey, entry.entryKey))
+        .limit(1);
+
+      if (existing.length > 0) {
+        continue;
+      }
+
+      newEntries++;
+      const parsed = parseNotification({
+        sourceApp: entry.sourceApp,
+        title: entry.title,
+        rawText: entry.rawText,
+        parseWarning: entry.parseWarning,
+      });
+
+      const rawId = `raw_${crypto.randomUUID()}`;
+
+      await db.insert(rawNotifications).values({
+        id: rawId,
+        entryKey: entry.entryKey,
+        contentHash: entry.contentHash,
+        occurrenceRank: entry.occurrenceRank,
+        sourceApp: entry.sourceApp,
+        receivedAt: entry.receivedAt,
+        title: entry.title,
+        rawText: entry.rawText,
+        importRunId,
+        parserStatus: parsed.status,
+        parserReason: "reason" in parsed ? (parsed.reason ?? null) : null,
+        parsedPayload: parsed as unknown as Record<string, unknown>,
+      });
+
+      if (parsed.status === "ignored") {
+        ignoredEntries++;
+        continue;
+      }
+
+      if (parsed.status === "needs_review") {
+        reviewEntries++;
+        continue;
+      }
+
+      // 1. Check PayPal <-> Bank debit deduplication
+      if (parsed.isPaypalBankDebit && parsed.type === "expense") {
+        const windowStart = new Date(entry.receivedAt.getTime() - FIVE_DAYS_MS);
+        const windowEnd = new Date(entry.receivedAt.getTime() + FIVE_DAYS_MS);
+        const paypalMatches = await db
+          .select()
+          .from(transactions)
+          .where(
+            and(
+              eq(transactions.accountId, "acc_paypal"),
+              eq(transactions.amountCents, parsed.amountCents),
+              eq(transactions.currency, parsed.currency),
+              eq(transactions.type, "expense"),
+              gte(transactions.occurredAt, windowStart),
+              lte(transactions.occurredAt, windowEnd)
+            )
+          )
+          .limit(1);
+
+        if (paypalMatches.length > 0) {
+          await db
+            .insert(transactionSources)
+            .values({
+              id: `src_${crypto.randomUUID()}`,
+              transactionId: paypalMatches[0].id,
+              rawNotificationId: rawId,
+              relation: "linked_paypal_debit",
+            })
+            .onConflictDoNothing();
+          linkedTransactions++;
+          continue;
+        }
+      }
+
+      // Reverse case: PayPal notification arrives after bank debit mentioning PayPal
+      if (parsed.provider === "paypal" && parsed.type === "expense") {
+        const windowStart = new Date(entry.receivedAt.getTime() - FIVE_DAYS_MS);
+        const windowEnd = new Date(entry.receivedAt.getTime() + FIVE_DAYS_MS);
+        const candidates = await db
+          .select()
+          .from(transactions)
+          .where(
+            and(
+              eq(transactions.amountCents, parsed.amountCents),
+              eq(transactions.currency, parsed.currency),
+              eq(transactions.type, "expense"),
+              gte(transactions.occurredAt, windowStart),
+              lte(transactions.occurredAt, windowEnd)
+            )
+          );
+
+        const bankPaypalMatch = candidates.find(
+          (tx) =>
+            tx.accountId !== "acc_paypal" &&
+            tx.merchant.toLowerCase().includes("paypal")
+        );
+
+        if (bankPaypalMatch) {
+          // Enrich merchant/category if not manually overridden
+          const overrides = new Set(bankPaypalMatch.manualOverrideFields ?? []);
+          const updates: Partial<typeof transactions.$inferInsert> = {
+            updatedAt: new Date(),
+          };
+          if (!overrides.has("merchant") && parsed.merchant) {
+            updates.merchant = parsed.merchant;
+          }
+          if (!overrides.has("categoryId") && parsed.categoryId) {
+            updates.categoryId = parsed.categoryId;
+          }
+          await db
+            .update(transactions)
+            .set(updates)
+            .where(eq(transactions.id, bankPaypalMatch.id));
+
+          await db
+            .insert(transactionSources)
+            .values({
+              id: `src_${crypto.randomUUID()}`,
+              transactionId: bankPaypalMatch.id,
+              rawNotificationId: rawId,
+              relation: "linked_paypal_debit",
+            })
+            .onConflictDoNothing();
+          linkedTransactions++;
+          continue;
+        }
+      }
+
+      // 2. Check pending_card -> confirmed settlement upgrade
+      if (parsed.txStatus === "confirmed" && parsed.type === "expense") {
+        const windowStart = new Date(entry.receivedAt.getTime() - SEVEN_DAYS_MS);
+        const windowEnd = new Date(entry.receivedAt.getTime() + SEVEN_DAYS_MS);
+        const pendingMatches = await db
+          .select()
+          .from(transactions)
+          .where(
+            and(
+              eq(transactions.accountId, parsed.accountId),
+              eq(transactions.amountCents, parsed.amountCents),
+              eq(transactions.currency, parsed.currency),
+              eq(transactions.status, "pending_card"),
+              gte(transactions.occurredAt, windowStart),
+              lte(transactions.occurredAt, windowEnd)
+            )
+          )
+          .limit(1);
+
+        if (pendingMatches.length > 0) {
+          const target = pendingMatches[0];
+          const overrides = new Set(target.manualOverrideFields ?? []);
+          await db
+            .update(transactions)
+            .set({
+              status: overrides.has("status") ? target.status : "confirmed",
+              updatedAt: new Date(),
+            })
+            .where(eq(transactions.id, target.id));
+
+          await db
+            .insert(transactionSources)
+            .values({
+              id: `src_${crypto.randomUUID()}`,
+              transactionId: target.id,
+              rawNotificationId: rawId,
+              relation: "linked_settlement",
+            })
+            .onConflictDoNothing();
+          linkedTransactions++;
+          continue;
+        }
+      }
+
+      // 3. Create new transaction
+      const txId = `tx_${crypto.randomUUID()}`;
+      await db.insert(transactions).values({
+        id: txId,
+        occurredAt: entry.receivedAt,
+        amountCents: parsed.amountCents,
+        currency: parsed.currency,
+        type: parsed.type,
+        merchant: parsed.merchant,
+        note: "",
+        categoryId: parsed.categoryId,
+        accountId: parsed.accountId,
+        status: parsed.txStatus,
+        isManual: false,
+        manualOverrideFields: [],
+        isDemo: false,
+      });
+
+      await db.insert(transactionSources).values({
+        id: `src_${crypto.randomUUID()}`,
+        transactionId: txId,
+        rawNotificationId: rawId,
+        relation: "primary",
+      });
+
+      createdTransactions++;
+    } catch (err) {
+      errorCount++;
+      errors.push(
+        err instanceof Error ? err.message : "Unbekannter Importfehler"
+      );
+    }
+  }
+
+  const status: "success" | "partial" | "failed" =
+    errorCount === 0
+      ? "success"
+      : errorCount < params.entries.length
+        ? "partial"
+        : "failed";
+  const errorMessage = errors.length > 0 ? errors.slice(0, 5).join("; ") : null;
+
+  await db
+    .update(importRuns)
+    .set({
+      status,
+      finishedAt: new Date(),
+      newEntries,
+      createdTransactions,
+      reviewEntries,
+      ignoredEntries,
+      errorCount,
+      errorMessage,
+    })
+    .where(eq(importRuns.id, importRunId));
+
+  return {
+    importRunId,
+    status,
+    totalEntries: params.entries.length,
+    newEntries,
+    createdTransactions,
+    linkedTransactions,
+    reviewEntries,
+    ignoredEntries,
+    errorCount,
+    errorMessage,
+  };
+}
+
+export async function ingestMarkdownContent(
+  db: AppDatabase,
+  params: {
+    content: string;
+    sourceType?: "markdown_watcher" | "manual_upload";
+    checkpoint?: Record<string, unknown> | null;
+  }
+): Promise<IngestResult> {
+  const parsed = parseNotificationsMarkdown(params.content);
+  return ingestEntries(db, {
+    sourceType: params.sourceType ?? "markdown_watcher",
+    entries: parsed.entries,
+    checkpoint: {
+      ...(params.checkpoint ?? {}),
+      fileHash: parsed.fileHash,
+      totalLines: parsed.totalLines,
+    },
+  });
+}

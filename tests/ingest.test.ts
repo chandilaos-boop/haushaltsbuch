@@ -1,0 +1,136 @@
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { eq } from "drizzle-orm";
+import { createDatabase, type AppDatabase } from "@/db/client";
+import { rawNotifications, transactions, transactionSources } from "@/db/schema";
+import { ingestMarkdownContent } from "@/lib/importer/ingest-service";
+import { importBankCsv } from "@/lib/importer/csv-importer";
+import { createSessionToken, verifySessionToken } from "@/lib/auth";
+
+describe("End-to-End Import, Idempotenz, Deduplizierung & CSV (PostgreSQL/PGlite)", () => {
+  let db: AppDatabase;
+  let close: () => Promise<void>;
+
+  beforeEach(async () => {
+    const instance = await createDatabase("pglite://memory");
+    db = instance.db;
+    close = instance.close;
+  });
+
+  afterEach(async () => {
+    await close();
+  });
+
+  it("erzeugt bei wiederholtem Import keine Duplikate, bewahrt aber zwei identische legitime Zahlungen", async () => {
+    const content = [
+      "- **19.12.2026, 10:15** (N26): Kartenzahlung – 3,50 € bei Bäcker Müller bezahlt",
+      "- **19.12.2026, 10:15** (N26): Kartenzahlung – 3,50 € bei Bäcker Müller bezahlt",
+    ].join("\n");
+
+    const run1 = await ingestMarkdownContent(db, { content });
+    expect(run1.newEntries).toBe(2);
+    expect(run1.createdTransactions).toBe(2);
+
+    // Re-import identical file -> 0 new entries, 0 duplicates
+    const run2 = await ingestMarkdownContent(db, { content });
+    expect(run2.newEntries).toBe(0);
+    expect(run2.createdTransactions).toBe(0);
+
+    // Truncated file (only 1st line left) -> still 0 duplicates, both original transactions remain
+    const truncated =
+      "- **19.12.2026, 10:15** (N26): Kartenzahlung – 3,50 € bei Bäcker Müller bezahlt";
+    const run3 = await ingestMarkdownContent(db, { content: truncated });
+    expect(run3.newEntries).toBe(0);
+
+    const allTxs = await db.select().from(transactions);
+    expect(allTxs).toHaveLength(2);
+  });
+
+  it("verknüpft PayPal-Zahlung und Bankabbuchung statt doppelt zu zählen", async () => {
+    const content = [
+      "- **18.12.2026, 14:00** (PayPal): Zahlung – Du hast 29,90 € an DB Bahn bezahlt",
+      "- **19.12.2026, 08:30** (N26): Lastschrift – 29,90 € bei PAYPAL *DBBAHN abgebucht",
+    ].join("\n");
+
+    const result = await ingestMarkdownContent(db, { content });
+    expect(result.createdTransactions).toBe(1);
+    expect(result.linkedTransactions).toBe(1);
+
+    const allTxs = await db.select().from(transactions);
+    expect(allTxs).toHaveLength(1);
+    expect(allTxs[0].amountCents).toBe(2990);
+
+    const sources = await db.select().from(transactionSources);
+    expect(sources).toHaveLength(2);
+    expect(sources.map((s) => s.relation).sort()).toEqual([
+      "linked_paypal_debit",
+      "primary",
+    ]);
+  });
+
+  it("erhält manuelle Korrekturen bei erneutem Import und Karten-Settlement", async () => {
+    const reservation =
+      "- **18.12.2026, 18:00** (Trade Republic): Kartenreservierung – 45,00 € bei Shell vorgemerkt";
+    await ingestMarkdownContent(db, { content: reservation });
+
+    const [tx] = await db.select().from(transactions);
+    expect(tx.status).toBe("pending_card");
+
+    // User manually overrides merchant and category
+    await db
+      .update(transactions)
+      .set({
+        merchant: "Shell Tankstelle (Korrigiert)",
+        categoryId: "cat_mobilitaet",
+        manualOverrideFields: ["merchant", "categoryId"],
+      })
+      .where(eq(transactions.id, tx.id));
+
+    // Final settlement arrives
+    const withSettlement = [
+      reservation,
+      "- **19.12.2026, 09:00** (Trade Republic): Kartenzahlung – 45,00 € bei Shell bezahlt",
+    ].join("\n");
+
+    const run2 = await ingestMarkdownContent(db, { content: withSettlement });
+    expect(run2.linkedTransactions).toBe(1);
+    expect(run2.createdTransactions).toBe(0);
+
+    const [updated] = await db.select().from(transactions);
+    expect(updated.status).toBe("confirmed");
+    expect(updated.merchant).toBe("Shell Tankstelle (Korrigiert)");
+    expect(updated.categoryId).toBe("cat_mobilitaet");
+  });
+
+  it("importiert Bank-CSV idempotent inkl. Prüffällen bei fehlerhaften Zeilen", async () => {
+    const csv = [
+      "Buchungstag;Empfänger;Verwendungszweck;Betrag;Währung",
+      "15.12.2026;REWE Markt;Einkauf;-34,50;EUR",
+      "16.12.2026;Arbeitgeber;Gehalt Dezember;3.000,00;EUR",
+      "ungueltig;Kaputt;Fehlt;abc;EUR",
+    ].join("\n");
+
+    const res1 = await importBankCsv(db, {
+      csvContent: csv,
+      accountProvider: "comdirect",
+    });
+    expect(res1.importedRows).toBe(2);
+    expect(res1.reviewRows).toBe(1);
+
+    const res2 = await importBankCsv(db, {
+      csvContent: csv,
+      accountProvider: "comdirect",
+    });
+    expect(res2.importedRows).toBe(0);
+    expect(res2.skippedDuplicates).toBe(3);
+
+    const raws = await db.select().from(rawNotifications);
+    expect(raws).toHaveLength(3);
+  });
+
+  it("signiert und prüft Session-Tokens manipulationssicher", () => {
+    const token = createSessionToken();
+    expect(verifySessionToken(token)).toBe(true);
+    expect(verifySessionToken(token + "tampered")).toBe(false);
+    expect(verifySessionToken(undefined)).toBe(false);
+  });
+});

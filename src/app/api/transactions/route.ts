@@ -1,0 +1,147 @@
+import crypto from "node:crypto";
+import { NextResponse } from "next/server";
+import { and, desc, eq, gte, lt } from "drizzle-orm";
+import { z } from "zod";
+import { getDb } from "@/db/client";
+import { transactions, transactionSources } from "@/db/schema";
+import { requireOwnerSession } from "@/lib/auth";
+import {
+  getBerlinMonthRange,
+  parseBerlinDateTime,
+} from "@/lib/finance/timezone";
+
+const createTxSchema = z.object({
+  occurredAt: z.string().min(1),
+  amountCents: z.number().int().positive(),
+  currency: z.string().min(3).max(5).default("EUR"),
+  type: z.enum(["income", "expense", "refund", "transfer"]),
+  merchant: z.string().min(1).max(120),
+  note: z.string().max(400).optional().default(""),
+  categoryId: z.string().nullable().optional(),
+  accountId: z.string().nullable().optional(),
+  status: z
+    .enum(["confirmed", "needs_review", "pending_card", "ignored"])
+    .optional()
+    .default("confirmed"),
+});
+
+export async function GET(request: Request) {
+  const unauth = await requireOwnerSession();
+  if (unauth) return unauth;
+
+  const { searchParams } = new URL(request.url);
+  const month = searchParams.get("month");
+  const q = searchParams.get("q")?.trim().toLowerCase() || "";
+  const type = searchParams.get("type") || "";
+  const categoryId = searchParams.get("categoryId") || "";
+  const accountId = searchParams.get("accountId") || "";
+  const status = searchParams.get("status") || "";
+
+  const conditions = [];
+  if (month) {
+    try {
+      const range = getBerlinMonthRange(month);
+      conditions.push(gte(transactions.occurredAt, range.startUtc));
+      conditions.push(lt(transactions.occurredAt, range.endUtc));
+    } catch {
+      return NextResponse.json(
+        { error: "Ungültiger Monatsparameter." },
+        { status: 400 }
+      );
+    }
+  }
+  if (type) conditions.push(eq(transactions.type, type));
+  if (categoryId) conditions.push(eq(transactions.categoryId, categoryId));
+  if (accountId) conditions.push(eq(transactions.accountId, accountId));
+  if (status) conditions.push(eq(transactions.status, status));
+
+  const db = await getDb();
+  const rows = await db
+    .select()
+    .from(transactions)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(transactions.occurredAt));
+
+  const filtered = q
+    ? rows.filter(
+        (tx) =>
+          tx.merchant.toLowerCase().includes(q) ||
+          tx.note.toLowerCase().includes(q)
+      )
+    : rows;
+
+  const sources = await db.select().from(transactionSources);
+  const sourceCountMap = new Map<string, number>();
+  for (const s of sources) {
+    sourceCountMap.set(
+      s.transactionId,
+      (sourceCountMap.get(s.transactionId) ?? 0) + 1
+    );
+  }
+
+  return NextResponse.json({
+    transactions: filtered.map((tx) => ({
+      ...tx,
+      sourceCount: sourceCountMap.get(tx.id) ?? 0,
+    })),
+  });
+}
+
+export async function POST(request: Request) {
+  const unauth = await requireOwnerSession();
+  if (unauth) return unauth;
+
+  const body = await request.json().catch(() => null);
+  const parsed = createTxSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Ungültige Transaktionsdaten.", details: parsed.error.flatten() },
+      { status: 400 }
+    );
+  }
+
+  const occurredAt = parseBerlinDateTime(parsed.data.occurredAt);
+  if (!occurredAt) {
+    return NextResponse.json(
+      { error: "Ungültiges Datum." },
+      { status: 400 }
+    );
+  }
+
+  const db = await getDb();
+  const id = `tx_${crypto.randomUUID()}`;
+  const now = new Date();
+
+  const [created] = await db
+    .insert(transactions)
+    .values({
+      id,
+      occurredAt,
+      amountCents: parsed.data.amountCents,
+      currency: parsed.data.currency.toUpperCase(),
+      type: parsed.data.type,
+      merchant: parsed.data.merchant.trim(),
+      note: parsed.data.note.trim(),
+      categoryId: parsed.data.categoryId ?? null,
+      accountId: parsed.data.accountId ?? "acc_cash",
+      status: parsed.data.status,
+      isManual: true,
+      manualOverrideFields: [
+        "occurredAt",
+        "amountCents",
+        "currency",
+        "type",
+        "merchant",
+        "note",
+        "categoryId",
+        "accountId",
+        "status",
+      ],
+      isDemo: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning();
+
+  return NextResponse.json({ transaction: created }, { status: 201 });
+}

@@ -1,0 +1,804 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  LayoutDashboard,
+  List,
+  Inbox,
+  Settings,
+  Plus,
+  ChevronLeft,
+  ChevronRight,
+  Sun,
+  Moon,
+  RefreshCw,
+  WifiOff,
+  Search,
+  Pencil,
+  Trash2,
+  AlertCircle,
+} from "lucide-react";
+import { formatCents } from "@/lib/finance/money";
+import {
+  formatBerlinDateTime,
+  formatBerlinMonthLabel,
+  getCurrentBerlinMonthKey,
+} from "@/lib/finance/timezone";
+import { CategoryBreakdownList, DailySpendingChart } from "./charts";
+import { TransactionModal } from "./transaction-modal";
+import { ReviewPanel } from "./review-panel";
+import { SettingsPanel } from "./settings-panel";
+import type {
+  DashboardPayload,
+  RawNotificationDTO,
+  TransactionDTO,
+} from "./types";
+
+type TabKey = "overview" | "transactions" | "review" | "settings";
+
+function shiftMonth(monthKey: string, delta: number): string {
+  const [y, m] = monthKey.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+export function HaushaltsbuchApp() {
+  const router = useRouter();
+  const [tab, setTab] = useState<TabKey>("overview");
+  const [month, setMonth] = useState<string>(() => getCurrentBerlinMonthKey());
+  const [isDark, setIsDark] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
+
+  const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
+  const [transactions, setTransactions] = useState<TransactionDTO[]>([]);
+  const [reviewRaw, setReviewRaw] = useState<RawNotificationDTO[]>([]);
+  const [reviewPendingTx, setReviewPendingTx] = useState<TransactionDTO[]>([]);
+
+  const [searchQ, setSearchQ] = useState("");
+  const [filterType, setFilterType] = useState("");
+  const [filterCategory, setFilterCategory] = useState("");
+  const [filterAccount, setFilterAccount] = useState("");
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingTx, setEditingTx] = useState<TransactionDTO | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setIsDark(document.documentElement.classList.contains("dark"));
+    setIsOffline(!navigator.onLine);
+
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const txParams = new URLSearchParams({ month });
+      if (searchQ.trim()) txParams.set("q", searchQ.trim());
+      if (filterType) txParams.set("type", filterType);
+      if (filterCategory) txParams.set("categoryId", filterCategory);
+      if (filterAccount) txParams.set("accountId", filterAccount);
+
+      const [dashRes, txRes, revRes] = await Promise.all([
+        fetch(`/api/dashboard?month=${encodeURIComponent(month)}`),
+        fetch(`/api/transactions?${txParams.toString()}`),
+        fetch("/api/review"),
+      ]);
+
+      if (dashRes.status === 401 || txRes.status === 401) {
+        router.replace("/login");
+        return;
+      }
+
+      if (!dashRes.ok || !txRes.ok || !revRes.ok) {
+        setLoadError("Daten konnten nicht geladen werden.");
+        return;
+      }
+
+      const [dashData, txData, revData] = (await Promise.all([
+        dashRes.json(),
+        txRes.json(),
+        revRes.json(),
+      ])) as [
+        DashboardPayload,
+        { transactions: TransactionDTO[] },
+        {
+          rawNotifications: RawNotificationDTO[];
+          pendingTransactions: TransactionDTO[];
+        },
+      ];
+
+      setDashboard(dashData);
+      setTransactions(txData.transactions);
+      setReviewRaw(revData.rawNotifications);
+      setReviewPendingTx(revData.pendingTransactions);
+    } catch {
+      setLoadError("Offline oder Server nicht erreichbar.");
+    } finally {
+      setLoading(false);
+    }
+  }, [month, searchQ, filterType, filterCategory, filterAccount, router]);
+
+  useEffect(() => {
+    void fetchAll();
+  }, [fetchAll]);
+
+  function toggleTheme() {
+    const next = !isDark;
+    setIsDark(next);
+    document.documentElement.classList.toggle("dark", next);
+    try {
+      localStorage.setItem("hb-theme", next ? "dark" : "light");
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.replace("/login");
+    router.refresh();
+  }
+
+  async function handleDeleteTx(id: string) {
+    if (!window.confirm("Buchung wirklich löschen?")) return;
+    await fetch(`/api/transactions/${id}`, { method: "DELETE" });
+    void fetchAll();
+  }
+
+  async function clearDemoData() {
+    await fetch("/api/demo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "clear" }),
+    });
+    void fetchAll();
+  }
+
+  const summary = dashboard?.summary;
+  const openReviewTotal =
+    (dashboard?.openRawReviewCount ?? 0) + reviewPendingTx.length;
+
+  const categoryMap = new Map(
+    (dashboard?.categories ?? []).map((c) => [c.id, c])
+  );
+  const accountMap = new Map(
+    (dashboard?.accounts ?? []).map((a) => [a.id, a])
+  );
+
+  const navItems: Array<{
+    key: TabKey;
+    label: string;
+    icon: typeof LayoutDashboard;
+    badge?: number;
+  }> = [
+    { key: "overview", label: "Übersicht", icon: LayoutDashboard },
+    { key: "transactions", label: "Buchungen", icon: List },
+    {
+      key: "review",
+      label: "Prüfliste",
+      icon: Inbox,
+      badge: openReviewTotal > 0 ? openReviewTotal : undefined,
+    },
+    { key: "settings", label: "Einstellungen", icon: Settings },
+  ];
+
+  const budgetPct =
+    summary && summary.budgetCents && summary.budgetCents > 0
+      ? Math.min(
+          100,
+          Math.max(
+            0,
+            Math.round(
+              (summary.budgetRelevantNetExpenseCents / summary.budgetCents) *
+                100
+            )
+          )
+        )
+      : null;
+
+  return (
+    <div className="min-h-screen flex flex-col lg:flex-row">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-[var(--border)] bg-[var(--surface)] px-4 py-6">
+        <div className="px-2 mb-8">
+          <h1 className="text-base font-semibold tracking-tight">
+            Live-Haushaltsbuch
+          </h1>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">
+            Privat · Europe/Berlin
+          </p>
+        </div>
+
+        <nav className="space-y-1 flex-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setTab(item.key)}
+                className={`w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                  active
+                    ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
+                    : "text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)]"
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Icon className="h-4 w-4" />
+                  {item.label}
+                </span>
+                {item.badge !== undefined && (
+                  <span className="rounded-full bg-amber-500 text-white px-2 py-0.5 text-[10px] font-semibold">
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="pt-4 border-t border-[var(--border)] space-y-2">
+          <button
+            type="button"
+            onClick={() => {
+              setEditingTx(null);
+              setModalOpen(true);
+            }}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 text-white py-2.5 text-sm font-medium hover:bg-teal-700"
+          >
+            <Plus className="h-4 w-4" />
+            Buchung erfassen
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="flex-1 lg:pl-64 pb-24 lg:pb-10">
+        {/* Top Bar */}
+        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)]/85 backdrop-blur-md px-4 sm:px-6 py-3">
+          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            {/* Month Switcher */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setMonth((m) => shiftMonth(m, -1))}
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 hover:bg-[var(--surface-muted)]"
+                aria-label="Vorheriger Monat"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="min-w-36 text-center text-sm font-semibold capitalize">
+                {formatBerlinMonthLabel(month)}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMonth((m) => shiftMonth(m, 1))}
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 hover:bg-[var(--surface-muted)]"
+                aria-label="Nächster Monat"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Right Controls: Sync status + Refresh + Theme + Mobile Add */}
+            <div className="flex items-center gap-2">
+              <div className="hidden sm:flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs text-[var(--text-muted)]">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    isOffline
+                      ? "bg-red-500"
+                      : dashboard?.latestSync?.status === "failed"
+                        ? "bg-red-500"
+                        : dashboard?.latestSync
+                          ? "bg-emerald-500"
+                          : "bg-slate-400"
+                  }`}
+                />
+                {dashboard?.latestSync ? (
+                  <span className="tabular-nums">
+                    Sync: {formatBerlinDateTime(dashboard.latestSync.startedAt)}
+                  </span>
+                ) : (
+                  <span>Noch kein Sync</span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void fetchAll()}
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 hover:bg-[var(--surface-muted)]"
+                aria-label="Aktualisieren"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+                />
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 hover:bg-[var(--surface-muted)]"
+                aria-label="Hell-/Dunkelmodus wechseln"
+              >
+                {isDark ? (
+                  <Sun className="h-4 w-4" />
+                ) : (
+                  <Moon className="h-4 w-4" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingTx(null);
+                  setModalOpen(true);
+                }}
+                className="lg:hidden inline-flex items-center gap-1 rounded-lg bg-teal-600 text-white px-3 py-2 text-xs font-medium"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Neu
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+          {/* Offline Banner */}
+          {isOffline && (
+            <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
+              <WifiOff className="h-4 w-4 shrink-0" />
+              Du bist aktuell offline. Finanzdaten werden aus Sicherheitsgründen
+              nicht im Browser-Cache gespeichert.
+            </div>
+          )}
+
+          {/* Demo Data Banner */}
+          {summary?.hasDemoData && (
+            <div className="rounded-2xl border border-indigo-500/40 bg-indigo-500/10 px-4 py-3 text-xs text-indigo-900 dark:text-indigo-200 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong>DEMO-DATEN AKTIV:</strong> Dieser Monat enthält
+                Beispielbuchungen zur Vorschau.
+              </span>
+              <button
+                type="button"
+                onClick={clearDemoData}
+                className="rounded-lg bg-indigo-600 text-white px-3 py-1 font-medium hover:bg-indigo-700"
+              >
+                Demo-Daten entfernen
+              </button>
+            </div>
+          )}
+
+          {loadError && (
+            <div className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              {loadError}
+            </div>
+          )}
+
+          {/* TAB: OVERVIEW */}
+          {tab === "overview" && summary && (
+            <div className="space-y-6">
+              {/* Mobile Sync info */}
+              <div className="sm:hidden flex items-center justify-between text-xs text-[var(--text-muted)]">
+                <span>
+                  {dashboard?.latestSync
+                    ? `Letzter Sync: ${formatBerlinDateTime(dashboard.latestSync.startedAt)}`
+                    : "Noch kein automatischer Sync"}
+                </span>
+                {openReviewTotal > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setTab("review")}
+                    className="text-amber-600 dark:text-amber-400 font-medium"
+                  >
+                    {openReviewTotal} Prüffälle
+                  </button>
+                )}
+              </div>
+
+              {/* KPI Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                  <p className="text-xs font-medium text-[var(--text-muted)]">
+                    Einnahmen
+                  </p>
+                  <p className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums mt-2 text-emerald-700 dark:text-emerald-400">
+                    {formatCents(summary.incomeCents)}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                  <p className="text-xs font-medium text-[var(--text-muted)]">
+                    Nettoausgaben
+                  </p>
+                  <p className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums mt-2">
+                    {formatCents(summary.netExpenseCents)}
+                  </p>
+                  {summary.refundCents > 0 && (
+                    <p className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
+                      abzgl. {formatCents(summary.refundCents)} Erstattungen
+                    </p>
+                  )}
+                </div>
+
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                  <p className="text-xs font-medium text-[var(--text-muted)]">
+                    Überschuss
+                  </p>
+                  <p
+                    className={`text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums mt-2 ${
+                      summary.surplusCents >= 0
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-red-600 dark:text-red-400"
+                    }`}
+                  >
+                    {formatCents(summary.surplusCents, "EUR", {
+                      showSign: true,
+                    })}
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)] mt-1">
+                    Einnahmen minus Nettoausgaben
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                  <p className="text-xs font-medium text-[var(--text-muted)]">
+                    Budgetpuffer
+                  </p>
+                  {summary.budgetRemainingCents !== null &&
+                  summary.budgetCents !== null ? (
+                    <>
+                      <p
+                        className={`text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums mt-2 ${
+                          summary.budgetRemainingCents >= 0
+                            ? "text-teal-700 dark:text-teal-400"
+                            : "text-red-600 dark:text-red-400"
+                        }`}
+                      >
+                        {formatCents(summary.budgetRemainingCents)}
+                      </p>
+                      <div className="mt-2.5 space-y-1">
+                        <div className="h-1.5 w-full rounded-full bg-[var(--surface-muted)] overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              summary.budgetRemainingCents < 0
+                                ? "bg-red-500"
+                                : "bg-teal-600 dark:bg-teal-400"
+                            }`}
+                            style={{ width: `${budgetPct ?? 0}%` }}
+                          />
+                        </div>
+                        <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                          von {formatCents(summary.budgetCents)} Budget (
+                          {budgetPct}%)
+                        </p>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="mt-2">
+                      <p className="text-sm font-medium text-[var(--text-muted)]">
+                        Kein Budget festgelegt
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setTab("settings")}
+                        className="text-xs text-teal-600 dark:text-teal-400 font-medium mt-1 hover:underline"
+                      >
+                        Monatsbudget festlegen →
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Foreign currencies block (only when present) */}
+              {summary.foreignCurrencies.length > 0 && (
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-2">
+                    Fremdwährungen (separat, ohne Umrechnung)
+                  </h3>
+                  <div className="flex flex-wrap gap-4 text-sm tabular-nums">
+                    {summary.foreignCurrencies.map((fc) => (
+                      <div key={fc.currency}>
+                        <span className="font-semibold">{fc.currency}:</span>{" "}
+                        <span>
+                          Nettoausgaben{" "}
+                          {formatCents(fc.netExpenseCents, fc.currency)}
+                        </span>
+                        {fc.incomeCents > 0 && (
+                          <span className="text-[var(--text-muted)]">
+                            {" "}
+                            · Einnahmen{" "}
+                            {formatCents(fc.incomeCents, fc.currency)}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Charts Grid */}
+              <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+                <div className="lg:col-span-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                  <h3 className="text-sm font-semibold mb-4">
+                    Ausgabenverlauf im Monat
+                  </h3>
+                  <DailySpendingChart
+                    data={summary.dailyExpenses}
+                    budgetCents={summary.budgetCents}
+                  />
+                </div>
+                <div className="lg:col-span-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                  <h3 className="text-sm font-semibold mb-4">Kategorien</h3>
+                  <CategoryBreakdownList items={summary.byCategory} />
+                </div>
+              </div>
+
+              {/* Status footer */}
+              <div className="flex flex-wrap gap-4 text-xs text-[var(--text-muted)]">
+                <span>
+                  Interne Transfers (ausgeschlossen): {summary.transferCount}
+                </span>
+                <span>Kartenreservierungen: {summary.pendingCardCount}</span>
+                <span>Offene Prüffälle: {openReviewTotal}</span>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: TRANSACTIONS */}
+          {tab === "transactions" && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-52">
+                  <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    type="search"
+                    value={searchQ}
+                    onChange={(e) => setSearchQ(e.target.value)}
+                    placeholder="Händler oder Notiz durchsuchen…"
+                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 py-2 text-sm outline-none"
+                  />
+                </div>
+                <select
+                  value={filterType}
+                  onChange={(e) => setFilterType(e.target.value)}
+                  className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs"
+                >
+                  <option value="">Alle Typen</option>
+                  <option value="expense">Ausgabe</option>
+                  <option value="income">Einnahme</option>
+                  <option value="refund">Erstattung</option>
+                  <option value="transfer">Transfer</option>
+                </select>
+                <select
+                  value={filterCategory}
+                  onChange={(e) => setFilterCategory(e.target.value)}
+                  className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs"
+                >
+                  <option value="">Alle Kategorien</option>
+                  {(dashboard?.categories ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={filterAccount}
+                  onChange={(e) => setFilterAccount(e.target.value)}
+                  className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs"
+                >
+                  <option value="">Alle Konten</option>
+                  {(dashboard?.accounts ?? []).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
+                {transactions.length === 0 ? (
+                  <p className="p-8 text-center text-sm text-[var(--text-muted)]">
+                    Keine Buchungen für diese Auswahl gefunden.
+                  </p>
+                ) : (
+                  transactions.map((tx) => {
+                    const cat = tx.categoryId
+                      ? categoryMap.get(tx.categoryId)
+                      : undefined;
+                    const acc = tx.accountId
+                      ? accountMap.get(tx.accountId)
+                      : undefined;
+                    const isPositive =
+                      tx.type === "income" || tx.type === "refund";
+                    const signedCents =
+                      tx.type === "expense" ? -tx.amountCents : tx.amountCents;
+
+                    return (
+                      <div
+                        key={tx.id}
+                        className="p-4 flex items-center justify-between gap-3 hover:bg-[var(--surface-muted)]/50 transition"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="h-2 w-2 rounded-full shrink-0"
+                              style={{
+                                backgroundColor: cat?.color ?? "#94a3b8",
+                              }}
+                            />
+                            <p className="text-sm font-medium truncate">
+                              {tx.merchant}
+                            </p>
+                            {tx.isDemo && (
+                              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">
+                                DEMO
+                              </span>
+                            )}
+                            {tx.type === "transfer" && (
+                              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-[var(--surface-muted)] text-[var(--text-muted)]">
+                                Transfer
+                              </span>
+                            )}
+                            {tx.type === "refund" && (
+                              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                                Erstattung
+                              </span>
+                            )}
+                            {tx.status === "pending_card" && (
+                              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                                Vorgemerkt
+                              </span>
+                            )}
+                            {(tx.sourceCount ?? 0) > 1 && (
+                              <span className="rounded px-1.5 py-0.5 text-[10px] bg-[var(--surface-muted)] text-[var(--text-muted)]">
+                                {tx.sourceCount} Quellen
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[var(--text-muted)] truncate tabular-nums">
+                            {formatBerlinDateTime(tx.occurredAt)} ·{" "}
+                            {cat?.name ?? "Unkategorisiert"} ·{" "}
+                            {acc?.name ?? "Konto"}
+                            {tx.note ? ` · ${tx.note}` : ""}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`text-sm font-semibold tabular-nums ${
+                              tx.type === "transfer"
+                                ? "text-[var(--text-muted)]"
+                                : isPositive
+                                  ? "text-emerald-700 dark:text-emerald-400"
+                                  : ""
+                            }`}
+                          >
+                            {tx.type === "transfer"
+                              ? formatCents(tx.amountCents, tx.currency)
+                              : formatCents(signedCents, tx.currency, {
+                                  showSign: true,
+                                })}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTx(tx);
+                              setModalOpen(true);
+                            }}
+                            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
+                            aria-label="Bearbeiten"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTx(tx.id)}
+                            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-red-600 hover:bg-[var(--surface-muted)]"
+                            aria-label="Löschen"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB: REVIEW */}
+          {tab === "review" && (
+            <ReviewPanel
+              rawNotifications={reviewRaw}
+              pendingTransactions={reviewPendingTx}
+              categories={dashboard?.categories ?? []}
+              accounts={dashboard?.accounts ?? []}
+              onChanged={() => void fetchAll()}
+            />
+          )}
+
+          {/* TAB: SETTINGS */}
+          {tab === "settings" && (
+            <SettingsPanel
+              month={month}
+              currentBudgetCents={summary?.budgetCents ?? null}
+              importRuns={dashboard?.recentImportRuns ?? []}
+              hasDemoData={Boolean(summary?.hasDemoData)}
+              onChanged={() => void fetchAll()}
+              onLogout={() => void handleLogout()}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
+        <div className="grid grid-cols-4">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setTab(item.key)}
+                className={`relative flex flex-col items-center justify-center py-2.5 text-[11px] font-medium ${
+                  active
+                    ? "text-teal-600 dark:text-teal-400"
+                    : "text-[var(--text-muted)]"
+                }`}
+              >
+                <Icon className="h-5 w-5 mb-0.5" />
+                <span>{item.label}</span>
+                {item.badge !== undefined && (
+                  <span className="absolute top-1.5 right-4 rounded-full bg-amber-500 text-white px-1.5 text-[9px] font-bold">
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Transaction Create/Edit Modal */}
+      {modalOpen && (
+        <TransactionModal
+          initial={editingTx}
+          categories={dashboard?.categories ?? []}
+          accounts={dashboard?.accounts ?? []}
+          onClose={() => {
+            setModalOpen(false);
+            setEditingTx(null);
+          }}
+          onSaved={() => {
+            setModalOpen(false);
+            setEditingTx(null);
+            void fetchAll();
+          }}
+        />
+      )}
+    </div>
+  );
+}
