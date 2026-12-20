@@ -104,13 +104,17 @@ export function HaushaltsbuchApp() {
         fetch("/api/review"),
       ]);
 
-      if (dashRes.status === 401 || txRes.status === 401) {
+      if (dashRes.status === 401 || txRes.status === 401 || revRes.status === 401) {
         router.replace("/login");
         return;
       }
 
       if (!dashRes.ok || !txRes.ok || !revRes.ok) {
-        setLoadError("Daten konnten nicht geladen werden.");
+        const failed: string[] = [];
+        if (!dashRes.ok) failed.push(`Dashboard: ${dashRes.status}`);
+        if (!txRes.ok) failed.push(`Buchungen: ${txRes.status}`);
+        if (!revRes.ok) failed.push(`Prüfliste: ${revRes.status}`);
+        setLoadError(`Daten konnten nicht geladen werden (${failed.join(", ")}).`);
         return;
       }
 
