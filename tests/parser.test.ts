@@ -161,4 +161,29 @@ describe("Markdown-Reader & Provider-Parser", () => {
       merchant: "APPLE.COM/BILL",
     });
   });
+
+  it("erkennt comdirect 'hat X EUR ... angefragt' als Ausgabe inkl. Händler und ignoriert TR-Werbung", () => {
+    const sample = [
+      "- **21.12.2026, 18:53** (comdirect): FAC Events & Verl hat 20,50 EUR am 21.12.2026 um 18:53 angefragt.",
+      "- **21.12.2026, 15:28** (Trade Republic): Schenke Aktien und ETFs, rechtzeitig zu Weihnachten. Investieren birgt Risiken.",
+    ].join("\n");
+
+    const read = parseNotificationsMarkdown(sample);
+    expect(read.entries).toHaveLength(2);
+
+    const p0 = parseNotification(read.entries[0]);
+    expect(p0).toMatchObject({
+      status: "parsed",
+      provider: "comdirect",
+      accountId: "acc_comdirect",
+      amountCents: 2050,
+      currency: "EUR",
+      type: "expense",
+      txStatus: "confirmed",
+      merchant: "FAC Events & Verl",
+    });
+
+    const p1 = parseNotification(read.entries[1]);
+    expect(p1.status).toBe("ignored");
+  });
 });

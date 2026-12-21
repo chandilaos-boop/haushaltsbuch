@@ -208,4 +208,34 @@ describe("End-to-End Import, Idempotenz, Deduplizierung & CSV (PostgreSQL/PGlite
     expect(openReviews).toHaveLength(1);
     expect(openReviews[0].rawText).toContain("ungueltig;Kaputt");
   });
+
+  it("dedupliziert dieselbe Meldung aus iPhone-Webhook und Mac-Watcher trotz Formatabweichung (Klammern/NBSP)", async () => {
+    // 1. iPhone-Kurzbefehl sendet mit eckigen Klammern und normalem Leerzeichen
+    const iphonePayload =
+      "- **[21.12.2026, 12:59] ** (Trade Republic): 1,98 € bei Rossmann ausgegeben.";
+    const run1 = await ingestMarkdownContent(db, { content: iphonePayload });
+    expect(run1.createdTransactions).toBe(1);
+    expect(run1.linkedTransactions).toBe(0);
+
+    // 2. Mac-Watcher synchronisiert Bankbenachrichtigungen.md ohne Klammern und mit geschütztem Leerzeichen (NBSP)
+    const macPayload =
+      "- **21.12.2026, 12:59** (Trade Republic): 1,98\u00A0€ bei Rossmann ausgegeben.";
+    const run2 = await ingestMarkdownContent(db, { content: macPayload });
+    expect(run2.createdTransactions).toBe(0);
+    expect(run2.linkedTransactions).toBe(1);
+
+    const allTxs = await db.select().from(transactions);
+    expect(allTxs).toHaveLength(1);
+    expect(allTxs[0]).toMatchObject({
+      merchant: "Rossmann",
+      amountCents: 198,
+    });
+
+    const sources = await db.select().from(transactionSources);
+    expect(sources).toHaveLength(2);
+    expect(sources.map((s) => s.relation).sort()).toEqual([
+      "duplicate_provider",
+      "primary",
+    ]);
+  });
 });

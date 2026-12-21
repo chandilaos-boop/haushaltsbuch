@@ -50,7 +50,7 @@ const NOISE_PATTERNS: Array<{ re: RegExp; reason: string }> = [
     reason: "Sicherheits- oder Anmeldemeldung",
   },
   {
-    re: /\b(werbung|angebot|rabattcode|gewinnspiel|freunde\s+einladen|cashback[-\s]?aktion|newsletter|neue\s+funktionen|update\s+verfügbar|monatsbericht\s+bereit|kontoauszug\s+im\s+postfach)\b/i,
+    re: /\b(werbung|angebot|rabattcode|gewinnspiel|freunde\s+einladen|cashback[-\s]?aktion|newsletter|neue\s+funktionen|update\s+verfügbar|monatsbericht\s+bereit|kontoauszug\s+im\s+postfach|investieren\s+birgt\s+risiken|schenke\s+aktien)\b/i,
     reason: "Werbung oder Informationsmeldung",
   },
 ];
@@ -65,7 +65,7 @@ const INCOME_RE =
   /\b(gehalt|lohn|bezüge|eingang|eingegangen|geld\s+erhalten|du\s+hast\s+.*\s+erhalten|überweisung\s+erhalten|zahlung\s+erhalten|dividende|zinsen|gutschrift|auszahlung\s+erhalten|received)\b/i;
 
 const EXPENSE_RE =
-  /\b(bezahlt|ausgegeben|kartenzahlung|deine\s+zahlung|zahlung\s+über|zahlung\s+an|zahlung\s+bei|abbuchung|lastschrift|abgebucht|gesendet|überwiesen|ausgabe|kauf|einkauf|belastung|abhebung|bargeld|sent|paid|spent)\b/i;
+  /\b(bezahlt|ausgegeben|kartenzahlung|deine\s+zahlung|zahlung\s+über|zahlung\s+an|zahlung\s+bei|abbuchung|lastschrift|abgebucht|gesendet|überwiesen|ausgabe|kauf|einkauf|belastung|abhebung|bargeld|angefragt|sent|paid|spent)\b/i;
 
 const INTERNAL_TRANSFER_RE =
   /\b(umbuchung|übertrag|eigene[sn]?\s+konto|tagesgeld|verrechnungskonto|einzahlung\s+auf\s+trade\s+republic|auszahlung\s+von\s+trade\s+republic|paypal[-\s]?aufladung|guthaben\s+aufgeladen|sparplan\s+ausgeführt|space\s+verschoben)\b/i;
@@ -194,6 +194,18 @@ function extractMerchant(
       if (candidate.length >= 2 && !/^(deinem|ihrem|dein|ihr|der|die|das)\b/i.test(candidate)) {
         return candidate;
       }
+    }
+  }
+
+  // comdirect card push phrasing: "<Merchant> hat 20,50 EUR am 21.12.2026 um 18:53 angefragt."
+  const merchantBeforeHat =
+    /^([A-Za-zÄÖÜäöüß0-9&*.'\/\- ]{2,60}?)\s+hat\s+[+-]?\s*\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?\s*(?:€|\$|£|EUR|USD|GBP|CHF)\b/i.exec(
+      body.trim()
+    );
+  if (merchantBeforeHat?.[1]) {
+    const candidate = cleanMerchant(merchantBeforeHat[1]);
+    if (candidate.length >= 2 && !/^(du|sie|er|es|ihr|man|dein|ihr|der|die|das)\b/i.test(candidate)) {
+      return candidate;
     }
   }
 

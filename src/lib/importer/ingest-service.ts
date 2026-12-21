@@ -25,6 +25,7 @@ export interface IngestResult {
   errorMessage: string | null;
 }
 
+const TWO_MINUTES_MS = 2 * 60 * 1000;
 const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -255,6 +256,52 @@ export async function ingestEntries(
       const recurrenceIntervalUnit = isRecurring
         ? (matchedRule?.recurrenceIntervalUnit ?? "months")
         : null;
+
+      // 4. Semantic duplicate check (e.g., iPhone Shortcut webhook vs Mac Obsidian watcher
+      // sending the same notification with minor formatting differences like brackets or NBSP).
+      // Comparing against occurrenceRank preserves multiple legitimate identical payments.
+      const dupWindowStart = new Date(
+        entry.receivedAt.getTime() - TWO_MINUTES_MS
+      );
+      const dupWindowEnd = new Date(
+        entry.receivedAt.getTime() + TWO_MINUTES_MS
+      );
+      const samePaymentCandidates = await db
+        .select()
+        .from(transactions)
+        .where(
+          and(
+            eq(transactions.isDemo, false),
+            eq(transactions.accountId, finalAccountId),
+            eq(transactions.amountCents, parsed.amountCents),
+            eq(transactions.currency, parsed.currency),
+            eq(transactions.type, parsed.type),
+            gte(transactions.occurredAt, dupWindowStart),
+            lte(transactions.occurredAt, dupWindowEnd)
+          )
+        );
+
+      const normalizedFinalMerchant = finalMerchant.trim().toLowerCase();
+      const matchingExistingTxs = samePaymentCandidates.filter(
+        (tx) => tx.merchant.trim().toLowerCase() === normalizedFinalMerchant
+      );
+
+      if (matchingExistingTxs.length >= entry.occurrenceRank) {
+        const targetTx =
+          matchingExistingTxs[entry.occurrenceRank - 1] ??
+          matchingExistingTxs[0];
+        await db
+          .insert(transactionSources)
+          .values({
+            id: `src_${crypto.randomUUID()}`,
+            transactionId: targetTx.id,
+            rawNotificationId: rawId,
+            relation: "duplicate_provider",
+          })
+          .onConflictDoNothing();
+        linkedTransactions++;
+        continue;
+      }
 
       const txId = `tx_${crypto.randomUUID()}`;
       await db.insert(transactions).values({
