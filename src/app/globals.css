@@ -35,6 +35,18 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter",
     "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  touch-action: pan-x pan-y;
+  overflow-x: clip;
+}
+
+/* Verhindert iOS-Auto-Zoom beim Antippen von Eingabefeldern (< 16px) */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 .tabular-nums {

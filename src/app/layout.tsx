@@ -16,6 +16,9 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  minimumScale: 1,
+  maximumScale: 1,
+  userScalable: false,
   viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
@@ -35,6 +38,11 @@ const themeInitScript = `
     var color = isDark ? '#09090b' : '#f8fafc';
     var metas = document.querySelectorAll('meta[name="theme-color"]');
     metas.forEach(function(m) { m.setAttribute('content', color); });
+  } catch (e) {}
+  try {
+    var preventZoom = function(e) { e.preventDefault(); };
+    document.addEventListener('gesturestart', preventZoom, { passive: false });
+    document.addEventListener('gesturechange', preventZoom, { passive: false });
   } catch (e) {}
 })();
 `;
