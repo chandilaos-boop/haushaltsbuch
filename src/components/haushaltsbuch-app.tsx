@@ -20,6 +20,7 @@ import {
   Trash2,
   AlertCircle,
   Repeat,
+  X,
 } from "lucide-react";
 import { formatCents } from "@/lib/finance/money";
 import { formatRecurrenceLabel } from "@/lib/finance/merchant-rules";
@@ -66,6 +67,8 @@ export function HaushaltsbuchApp() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionDTO | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -168,9 +171,25 @@ export function HaushaltsbuchApp() {
   }
 
   async function handleDeleteTx(id: string) {
-    if (!window.confirm("Buchung wirklich löschen?")) return;
-    await fetch(`/api/transactions/${id}`, { method: "DELETE" });
-    void fetchAll();
+    setDeletingId(id);
+    setLoadError(null);
+    try {
+      const res = await fetch(`/api/transactions/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Buchung konnte nicht gelöscht werden.");
+      }
+      setConfirmDeleteId(null);
+      await fetchAll();
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : "Buchung konnte nicht gelöscht werden."
+      );
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   async function clearDemoData() {
@@ -746,14 +765,36 @@ export function HaushaltsbuchApp() {
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteTx(tx.id)}
-                            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-red-600 hover:bg-[var(--surface-muted)]"
-                            aria-label="Löschen"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {confirmDeleteId === tx.id ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={deletingId === tx.id}
+                                onClick={() => void handleDeleteTx(tx.id)}
+                                className="rounded-lg bg-red-600 px-2 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                              >
+                                {deletingId === tx.id ? "…" : "Löschen"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingId === tx.id}
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
+                                aria-label="Abbrechen"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(tx.id)}
+                              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-red-600 hover:bg-[var(--surface-muted)]"
+                              aria-label="Löschen"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
