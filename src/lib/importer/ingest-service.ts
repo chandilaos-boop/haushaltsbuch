@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import type { AppDatabase } from "@/db/client";
 import {
   importRuns,
@@ -289,6 +289,40 @@ export async function ingestEntries(
       errors.push(
         err instanceof Error ? err.message : "Unbekannter Importfehler"
       );
+    }
+  }
+
+  // Reconcile stale needs_review entries from earlier markdown_watcher runs
+  // whose lines were corrected or removed in Bankbenachrichtigungen.md.
+  if (params.sourceType === "markdown_watcher" && params.entries.length > 0) {
+    const currentEntryKeys = new Set(params.entries.map((e) => e.entryKey));
+    const openMarkdownReviews = await db
+      .select({
+        id: rawNotifications.id,
+        entryKey: rawNotifications.entryKey,
+      })
+      .from(rawNotifications)
+      .innerJoin(importRuns, eq(rawNotifications.importRunId, importRuns.id))
+      .where(
+        and(
+          eq(rawNotifications.parserStatus, "needs_review"),
+          eq(importRuns.sourceType, "markdown_watcher")
+        )
+      );
+
+    const staleIds = openMarkdownReviews
+      .filter((row) => !currentEntryKeys.has(row.entryKey))
+      .map((row) => row.id);
+
+    if (staleIds.length > 0) {
+      await db
+        .update(rawNotifications)
+        .set({
+          parserStatus: "ignored",
+          parserReason:
+            "Veraltet: Eintrag wurde in Bankbenachrichtigungen.md korrigiert oder entfernt",
+        })
+        .where(inArray(rawNotifications.id, staleIds));
     }
   }
 

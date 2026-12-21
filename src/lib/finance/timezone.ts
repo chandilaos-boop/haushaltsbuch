@@ -123,7 +123,7 @@ export function getCurrentBerlinMonthKey(now = new Date()): string {
  * Parses German or ISO date/time strings assuming Europe/Berlin if no timezone is specified.
  */
 export function parseBerlinDateTime(raw: string): Date | null {
-  const s = raw.trim();
+  const s = raw.trim().replace(/^\[(.*)\]$/, "$1").trim();
   if (!s) return null;
 
   // ISO with explicit timezone (Z or +HH:MM)

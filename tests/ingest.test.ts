@@ -172,4 +172,40 @@ describe("End-to-End Import, Idempotenz, Deduplizierung & CSV (PostgreSQL/PGlite
     expect(formatRecurrenceLabel(false, null, null)).toBe("Einmalig");
     expect(monthlyEquivalentCents(9000, 3, "months")).toBe(3000);
   });
+
+  it("räumt veraltete Prüffälle aus markdown_watcher auf, wenn die Zeile korrigiert oder entfernt wurde", async () => {
+    // 1. Defekte Zeile landet in der Prüfliste
+    const broken =
+      "- **ungültiges-datum** (Trade Republic): 3,25 € bei Nordhessen Arena Kassel ausgegeben.";
+    const run1 = await ingestMarkdownContent(db, { content: broken });
+    expect(run1.reviewEntries).toBe(1);
+    expect(run1.createdTransactions).toBe(0);
+
+    // Außerdem ein Prüffall aus einem manuellen CSV-Import (darf NICHT angefasst werden)
+    await importBankCsv(db, {
+      csvContent:
+        "Buchungstag;Empfänger;Verwendungszweck;Betrag;Währung\nungueltig;Kaputt;Fehlt;abc;EUR",
+      accountProvider: "comdirect",
+    });
+
+    // 2. Zeile wird in Bankbenachrichtigungen.md korrigiert
+    const fixed =
+      "- **20.12.2026, 15:37** (Trade Republic): 3,25 € bei Nordhessen Arena Kassel ausgegeben.";
+    const run2 = await ingestMarkdownContent(db, { content: fixed });
+    expect(run2.createdTransactions).toBe(1);
+    expect(run2.reviewEntries).toBe(0);
+
+    // Buchung existiert einmalig
+    const allTxs = await db.select().from(transactions);
+    expect(allTxs).toHaveLength(1);
+    expect(allTxs[0].merchant).toBe("Nordhessen Arena Kassel");
+
+    // Nur der CSV-Prüffall ist noch offen; der veraltete Markdown-Prüffall wurde auf ignored gesetzt
+    const openReviews = await db
+      .select()
+      .from(rawNotifications)
+      .where(eq(rawNotifications.parserStatus, "needs_review"));
+    expect(openReviews).toHaveLength(1);
+    expect(openReviews[0].rawText).toContain("ungueltig;Kaputt");
+  });
 });

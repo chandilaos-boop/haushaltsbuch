@@ -27,9 +27,9 @@ export interface MarkdownReadResult {
 const BULLET_ENTRY_RE =
   /^[-*]\s+\*\*([^*]+)\*\*\s*\(([^)]*)\)\s*:\s*(.*)$/;
 
-// Splits a glued timestamp+app like "20.12.2026, 08:21N26" into dateRaw="20.12.2026, 08:21" and gluedApp="N26"
+// Splits a glued timestamp+app like "20.12.2026, 08:21N26" or "[20.12.2026, 08:21]N26"
 const GLUED_DATE_APP_RE =
-  /^(\d{1,2}\.\d{1,2}\.\d{4}(?:[,\s]+\d{1,2}:\d{2}(?::\d{2})?)?|\d{4}-\d{2}-\d{2}(?:[T\s]\d{1,2}:\d{2}(?::\d{2})?)?)\s*(.+)$/;
+  /^(?:\[([^\]]+)\]|(\d{1,2}\.\d{1,2}\.\d{4}(?:[,\s]+\d{1,2}:\d{2}(?::\d{2})?)?|\d{4}-\d{2}-\d{2}(?:[T\s]\d{1,2}:\d{2}(?::\d{2})?)?))\s*([^\s\]].*)$/;
 
 // Alternative bullet without bold: - 19.12.2026, 22:03 (N26): Text
 const PLAIN_BULLET_RE =
@@ -126,8 +126,8 @@ export function parseNotificationsMarkdown(
       if (!sourceApp) {
         const glued = GLUED_DATE_APP_RE.exec(dateRaw);
         if (glued) {
-          dateRaw = glued[1].trim();
-          sourceApp = glued[2].trim();
+          dateRaw = (glued[1] ?? glued[2]).trim();
+          sourceApp = glued[3].trim();
         }
       }
       const rest = bulletMatch[3];

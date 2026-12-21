@@ -128,4 +128,37 @@ describe("Markdown-Reader & Provider-Parser", () => {
     });
     expect(parsed.status).toBe("needs_review");
   });
+
+  it("akzeptiert geklammerte Zeitstempel wie **[20.12.2026, 15:37] ** ohne Prüffall", () => {
+    const sample = [
+      "- **[20.12.2026, 15:37] ** (Trade Republic): 3,25 € bei Nordhessen Arena Kassel ausgegeben.",
+      "- **[20.12.2026, 08:21]N26** (): Deine Zahlung über 22,00 € bei APPLE.COM/BILL war erfolgreich.",
+    ].join("\n");
+
+    const read = parseNotificationsMarkdown(sample);
+    expect(read.entries).toHaveLength(2);
+    expect(read.entries[0].parseWarning).toBeUndefined();
+    expect(read.entries[0].sourceApp).toBe("Trade Republic");
+
+    const p0 = parseNotification(read.entries[0]);
+    expect(p0).toMatchObject({
+      status: "parsed",
+      provider: "trade_republic",
+      accountId: "acc_trade_republic",
+      amountCents: 325,
+      currency: "EUR",
+      type: "expense",
+      merchant: "Nordhessen Arena Kassel",
+    });
+
+    expect(read.entries[1].parseWarning).toBeUndefined();
+    expect(read.entries[1].sourceApp).toBe("N26");
+    const p1 = parseNotification(read.entries[1]);
+    expect(p1).toMatchObject({
+      status: "parsed",
+      provider: "n26",
+      amountCents: 2200,
+      merchant: "APPLE.COM/BILL",
+    });
+  });
 });
