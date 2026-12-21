@@ -21,6 +21,7 @@ import {
   AlertCircle,
   Repeat,
   X,
+  Check,
 } from "lucide-react";
 import { formatCents } from "@/lib/finance/money";
 import { formatRecurrenceLabel } from "@/lib/finance/merchant-rules";
@@ -70,6 +71,9 @@ export function HaushaltsbuchApp() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [justRefreshed, setJustRefreshed] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -102,9 +106,13 @@ export function HaushaltsbuchApp() {
       if (filterAccount) txParams.set("accountId", filterAccount);
 
       const [dashRes, txRes, revRes] = await Promise.all([
-        fetch(`/api/dashboard?month=${encodeURIComponent(month)}`),
-        fetch(`/api/transactions?${txParams.toString()}`),
-        fetch("/api/review"),
+        fetch(`/api/dashboard?month=${encodeURIComponent(month)}`, {
+          cache: "no-store",
+        }),
+        fetch(`/api/transactions?${txParams.toString()}`, {
+          cache: "no-store",
+        }),
+        fetch("/api/review", { cache: "no-store" }),
       ]);
 
       if (dashRes.status === 401 || txRes.status === 401 || revRes.status === 401) {
@@ -148,6 +156,20 @@ export function HaushaltsbuchApp() {
   useEffect(() => {
     void fetchAll();
   }, [fetchAll]);
+
+  async function handleManualRefresh() {
+    if (refreshing) return;
+    setRefreshing(true);
+    setJustRefreshed(false);
+    setRefreshTick((t) => t + 1);
+    try {
+      await fetchAll();
+      setJustRefreshed(true);
+      window.setTimeout(() => setJustRefreshed(false), 1800);
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   function toggleTheme() {
     const next = !isDark;
@@ -345,22 +367,31 @@ export function HaushaltsbuchApp() {
                 />
                 {dashboard?.latestSync ? (
                   <span className="tabular-nums">
-                    Sync: {formatBerlinDateTime(dashboard.latestSync.startedAt)}
+                    Import: {formatBerlinDateTime(dashboard.latestSync.startedAt)}
                   </span>
                 ) : (
-                  <span>Noch kein Sync</span>
+                  <span>Noch kein Import</span>
                 )}
               </div>
 
               <button
                 type="button"
-                onClick={() => void fetchAll()}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 hover:bg-[var(--surface-muted)]"
+                disabled={refreshing}
+                onClick={() => void handleManualRefresh()}
+                className={`rounded-lg border p-2 transition ${
+                  justRefreshed
+                    ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                    : "border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)]"
+                }`}
                 aria-label="Aktualisieren"
               >
-                <RefreshCw
-                  className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
-                />
+                {justRefreshed ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  <RefreshCw
+                    className={`h-4 w-4 ${loading || refreshing ? "animate-spin" : ""}`}
+                  />
+                )}
               </button>
 
               <button
@@ -431,9 +462,11 @@ export function HaushaltsbuchApp() {
               {/* Mobile Sync info */}
               <div className="sm:hidden flex items-center justify-between text-xs text-[var(--text-muted)]">
                 <span>
-                  {dashboard?.latestSync
-                    ? `Letzter Sync: ${formatBerlinDateTime(dashboard.latestSync.startedAt)}`
-                    : "Noch kein automatischer Sync"}
+                  {justRefreshed
+                    ? "Ansicht aktualisiert"
+                    : dashboard?.latestSync
+                      ? `Letzter Import: ${formatBerlinDateTime(dashboard.latestSync.startedAt)}`
+                      : "Noch kein automatischer Import"}
                 </span>
                 {openReviewTotal > 0 && (
                   <button
@@ -601,6 +634,7 @@ export function HaushaltsbuchApp() {
           {/* TAB: YEARLY */}
           {tab === "yearly" && (
             <YearlyPanel
+              key={refreshTick}
               initialYear={Number.parseInt(month.slice(0, 4), 10) || 2026}
               onSelectMonth={(mKey) => {
                 setMonth(mKey);
