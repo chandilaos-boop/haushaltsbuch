@@ -30,6 +30,11 @@ import {
   formatBerlinMonthLabel,
   getCurrentBerlinMonthKey,
 } from "@/lib/finance/timezone";
+import {
+  applyThemeToDocument,
+  resolveCurrentTheme,
+  saveThemeOverrideForCurrentPeriod,
+} from "@/lib/theme";
 import { CategoryBreakdownList, DailySpendingChart } from "./charts";
 import { TransactionModal } from "./transaction-modal";
 import { ReviewPanel } from "./review-panel";
@@ -77,13 +82,25 @@ export function HaushaltsbuchApp() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    setIsDark(document.documentElement.classList.contains("dark"));
+    const syncTheme = () => {
+      const theme = resolveCurrentTheme();
+      applyThemeToDocument(theme);
+      setIsDark(theme === "dark");
+    };
+    syncTheme();
     setIsOffline(!navigator.onLine);
 
     const onOnline = () => setIsOffline(false);
     const onOffline = () => setIsOffline(true);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        syncTheme();
+      }
+    };
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
+    document.addEventListener("visibilitychange", onVisibility);
+    const themeTimer = window.setInterval(syncTheme, 60_000);
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
@@ -92,6 +109,8 @@ export function HaushaltsbuchApp() {
     return () => {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(themeTimer);
     };
   }, []);
 
@@ -172,18 +191,10 @@ export function HaushaltsbuchApp() {
   }
 
   function toggleTheme() {
-    const next = !isDark;
-    setIsDark(next);
-    document.documentElement.classList.toggle("dark", next);
-    const color = next ? "#09090b" : "#f8fafc";
-    document
-      .querySelectorAll('meta[name="theme-color"]')
-      .forEach((m) => m.setAttribute("content", color));
-    try {
-      localStorage.setItem("hb-theme", next ? "dark" : "light");
-    } catch {
-      // ignore
-    }
+    const nextTheme = isDark ? "light" : "dark";
+    setIsDark(nextTheme === "dark");
+    applyThemeToDocument(nextTheme);
+    saveThemeOverrideForCurrentPeriod(nextTheme);
   }
 
   async function handleLogout() {
@@ -756,11 +767,6 @@ export function HaushaltsbuchApp() {
                             {tx.status === "pending_card" && (
                               <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300">
                                 Vorgemerkt
-                              </span>
-                            )}
-                            {(tx.sourceCount ?? 0) > 1 && (
-                              <span className="rounded px-1.5 py-0.5 text-[10px] bg-[var(--surface-muted)] text-[var(--text-muted)]">
-                                {tx.sourceCount} Quellen
                               </span>
                             )}
                           </div>

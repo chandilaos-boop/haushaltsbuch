@@ -29,12 +29,41 @@ export const viewport: Viewport = {
 const themeInitScript = `
 (function() {
   try {
-    var saved = localStorage.getItem('hb-theme');
-    var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    var isDark = saved === 'dark' || (!saved && prefersDark);
-    if (isDark) {
-      document.documentElement.classList.add('dark');
+    var now = new Date();
+    var hour = now.getHours();
+    var dateStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    try {
+      var parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Berlin',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        hourCycle: 'h23'
+      }).formatToParts(now);
+      var map = {};
+      parts.forEach(function(p) { if (p.type !== 'literal') map[p.type] = p.value; });
+      if (map.year && map.month && map.day) dateStr = map.year + '-' + map.month + '-' + map.day;
+      if (map.hour) {
+        var h = parseInt(map.hour, 10);
+        if (!isNaN(h)) hour = h === 24 ? 0 : h;
+      }
+    } catch (e) {}
+    var isDay = hour >= 7 && hour < 20;
+    var periodKey = isDay ? (dateStr + '-day') : (hour < 7 ? (function() {
+      var prev = new Date(now.getTime() - 12 * 60 * 60 * 1000);
+      return prev.getFullYear() + '-' + String(prev.getMonth() + 1).padStart(2, '0') + '-' + String(prev.getDate()).padStart(2, '0') + '-night';
+    })() : (dateStr + '-night'));
+    var theme = isDay ? 'light' : 'dark';
+    var raw = localStorage.getItem('hb-theme-override');
+    if (raw) {
+      var parsed = JSON.parse(raw);
+      if (parsed && parsed.period === periodKey && (parsed.theme === 'light' || parsed.theme === 'dark')) {
+        theme = parsed.theme;
+      }
     }
+    var isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
     var color = isDark ? '#09090b' : '#f8fafc';
     var metas = document.querySelectorAll('meta[name="theme-color"]');
     metas.forEach(function(m) { m.setAttribute('content', color); });
