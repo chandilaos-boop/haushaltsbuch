@@ -48,8 +48,9 @@ export function SettingsPanel({
   const [budgetMsg, setBudgetMsg] = useState<string | null>(null);
 
   const [csvProvider, setCsvProvider] = useState<
-    "n26" | "comdirect" | "trade_republic" | "paypal" | "other"
-  >("n26");
+    "auto" | "n26" | "comdirect" | "trade_republic" | "paypal" | "other"
+  >("auto");
+  const [csvOnlyCurrentMonth, setCsvOnlyCurrentMonth] = useState(true);
   const [csvMsg, setCsvMsg] = useState<string | null>(null);
 
   const [excelFile, setExcelFile] = useState<File | null>(null);
@@ -243,31 +244,65 @@ export function SettingsPanel({
   }
 
   async function handleCsvFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
     setCsvMsg(null);
-    const csvContent = await file.text();
     setBusy(true);
     try {
-      const res = await fetch("/api/import/csv", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ csvContent, accountProvider: csvProvider }),
+      // Import PayPal CSVs first so bank-side PayPal debits (N26 / comdirect) can link against them
+      const files = Array.from(fileList).sort((a, b) => {
+        const aIsPp = /paypal|^pp\b/i.test(a.name) ? 0 : 1;
+        const bIsPp = /paypal|^pp\b/i.test(b.name) ? 0 : 1;
+        return aIsPp - bIsPp;
       });
-      const data = (await res.json()) as {
-        importedRows?: number;
-        skippedDuplicates?: number;
-        reviewRows?: number;
-        error?: string;
-      };
-      if (!res.ok) {
-        setCsvMsg(data.error || "CSV-Import fehlgeschlagen.");
-        return;
+
+      const summaries: string[] = [];
+      let hadError = false;
+
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("accountProvider", csvProvider);
+        if (csvOnlyCurrentMonth) {
+          fd.append("monthFilter", month);
+        }
+
+        const res = await fetch("/api/import/csv", {
+          method: "POST",
+          body: fd,
+        });
+        const data = (await res.json()) as {
+          detectedProvider?: string;
+          importedRows?: number;
+          linkedRows?: number;
+          skippedDuplicates?: number;
+          skippedFiltered?: number;
+          skippedIgnored?: number;
+          reviewRows?: number;
+          error?: string;
+        };
+        if (!res.ok) {
+          hadError = true;
+          summaries.push(`${file.name}: Fehler – ${data.error || "Import fehlgeschlagen"}`);
+          continue;
+        }
+        const parts = [
+          `${data.importedRows ?? 0} neu`,
+          data.linkedRows ? `${data.linkedRows} abgeglichen/verknüpft` : null,
+          data.skippedDuplicates ? `${data.skippedDuplicates} Duplikate` : null,
+          data.skippedIgnored ? `${data.skippedIgnored} Gegenbuchungen ignoriert` : null,
+          data.skippedFiltered ? `${data.skippedFiltered} anderer Monat` : null,
+          data.reviewRows ? `${data.reviewRows} Prüfung` : null,
+        ].filter(Boolean);
+        summaries.push(
+          `${file.name} (${data.detectedProvider ?? csvProvider}): ${parts.join(", ")}`
+        );
       }
-      setCsvMsg(
-        `CSV importiert: ${data.importedRows ?? 0} neu, ${data.skippedDuplicates ?? 0} Duplikate übersprungen, ${data.reviewRows ?? 0} zur Prüfung.`
-      );
-      onChanged();
+
+      setCsvMsg(summaries.join(" | "));
+      if (!hadError || summaries.length > 1) {
+        onChanged();
+      }
     } finally {
       setBusy(false);
       e.target.value = "";
@@ -629,14 +664,16 @@ export function SettingsPanel({
         )}
       </section>
 
-      {/* CSV Bank Statement Import */}
+      {/* CSV & PDF Bank Statement Import */}
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
         <h3 className="text-sm font-semibold">
-          Kontoauszugsabgleich (CSV-Import)
+          Monatsabgleich (CSV & Trade Republic PDF)
         </h3>
         <p className="text-xs text-[var(--text-muted)]">
-          Push-Mitteilungen können fehlen. Importiere monatliche Bank-CSVs
-          idempotent zum Abgleich.
+          Importiere monatliche Kontoauszüge von N26, comdirect (CSV), PayPal
+          (CSV) und Trade Republic (PDF) – auch mehrere Dateien gleichzeitig.
+          Bestehende Push-Buchungen, PayPal-Lastschriften und Eigenüberweisungen
+          werden automatisch abgeglichen.
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <select
@@ -644,6 +681,7 @@ export function SettingsPanel({
             onChange={(e) =>
               setCsvProvider(
                 e.target.value as
+                  | "auto"
                   | "n26"
                   | "comdirect"
                   | "trade_republic"
@@ -653,23 +691,33 @@ export function SettingsPanel({
             }
             className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
           >
-            <option value="n26">N26</option>
-            <option value="comdirect">comdirect</option>
-            <option value="trade_republic">Trade Republic</option>
-            <option value="paypal">PayPal</option>
-            <option value="other">Sonstiges Konto</option>
+            <option value="auto">Automatisch erkennen</option>
+            <option value="n26">N26 (CSV)</option>
+            <option value="comdirect">comdirect (CSV)</option>
+            <option value="trade_republic">Trade Republic (PDF)</option>
+            <option value="paypal">PayPal (CSV)</option>
+            <option value="other">Sonstiges Konto (CSV)</option>
           </select>
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border)] px-3.5 py-2 text-sm font-medium hover:bg-[var(--surface-muted)]">
             <Upload className="h-4 w-4" />
-            CSV-Datei wählen
+            CSV / PDF wählen
             <input
               type="file"
-              accept=".csv,text/csv"
+              multiple
+              accept=".csv,.CSV,.pdf,text/csv,application/pdf"
               className="hidden"
               onChange={handleCsvFile}
             />
           </label>
         </div>
+        <label className="inline-flex items-center gap-2 text-xs text-[var(--text-muted)] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={csvOnlyCurrentMonth}
+            onChange={(e) => setCsvOnlyCurrentMonth(e.target.checked)}
+          />
+          <span>Nur ausgewählten Monat ({month}) importieren</span>
+        </label>
         {csvMsg && (
           <p className="text-xs text-teal-600 dark:text-teal-400">{csvMsg}</p>
         )}
