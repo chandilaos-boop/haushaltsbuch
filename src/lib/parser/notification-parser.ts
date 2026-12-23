@@ -46,11 +46,11 @@ export interface NotificationParseInput {
 
 const NOISE_PATTERNS: Array<{ re: RegExp; reason: string }> = [
   {
-    re: /\b(photo\s*tan|tan[-\s]?nummer|bestätigungscode|sicherheitscode|einmalcode|2fa|freigabe\s*bestätigen|login[-\s]?versuch|anmeldung\s*bestätigen|verifizierungscode)\b/i,
+    re: /\b(photo\s*tan|tan[-\s]?nummer|bestätigungscode|sicherheitscode|einmalcode|2fa|freigabe\s*bestätigen|login[-\s]?versuch|anmeldeversuch|anmeldung\s*bestätigen|verifizierungscode|aktivitätsdetails|konto\s+zu\s+schützen|tippe\s+hier,?\s+um\s+zu\s+bestätigen)\b/i,
     reason: "Sicherheits- oder Anmeldemeldung",
   },
   {
-    re: /\b(werbung|angebot|rabattcode|gewinnspiel|freunde\s+einladen|cashback[-\s]?aktion|newsletter|neue\s+funktionen|update\s+verfügbar|monatsbericht\s+bereit|kontoauszug\s+im\s+postfach|investieren\s+birgt\s+risiken|schenke\s+aktien)\b/i,
+    re: /\b(werbung|angebot|rabattcode|gewinnspiel|freunde\s+einladen|cashback[-\s]?aktion|newsletter|neue\s+funktionen|update\s+verfügbar|monatsbericht\s+bereit|kontoauszug\s+im\s+postfach|investieren\s+birgt\s+risiken|schenke\s+aktien|kapitalverlust\s+möglich|investiere\s+in\s+deine\s+lieblingsunternehmen|neuen\s+ezb[-\s]?zinssatz)\b/i,
     reason: "Werbung oder Informationsmeldung",
   },
 ];

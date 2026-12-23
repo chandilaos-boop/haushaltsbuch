@@ -186,4 +186,19 @@ describe("Markdown-Reader & Provider-Parser", () => {
     const p1 = parseNotification(read.entries[1]);
     expect(p1.status).toBe("ignored");
   });
+
+  it("ignoriert N26-Anmeldeversuche sowie Trade-Republic-Bestätigungs- und Zins-Hinweise", () => {
+    const sample = [
+      "- **23.12.2026, 13:41** (N26): Überprüfe die Aktivitätsdetails. Wenn es sich bei diesem Anmeldeversuch nicht um dich handelt, folge den Schritten in deiner N26 App, um dein Konto zu schützen.",
+      "- **23.12.2026, 13:31** (Trade Republic): Tippe hier, um zu bestätigen.",
+      "- **23.12.2026, 10:37** (Trade Republic): Ab heute erhältst du den neuen EZB-Zinssatz von 2,75 %. Kapitalverlust möglich.",
+      "- **23.12.2026, 10:40** (Trade Republic): Investiere in deine Lieblingsunternehmen und profitiere von deren Wachstum. Kapitalverlust möglich.",
+    ].join("\n");
+
+    const read = parseNotificationsMarkdown(sample);
+    expect(read.entries).toHaveLength(4);
+    for (const entry of read.entries) {
+      expect(parseNotification(entry).status).toBe("ignored");
+    }
+  });
 });

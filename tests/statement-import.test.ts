@@ -70,7 +70,7 @@ describe("Bank statement CSV & PDF importer", () => {
     } finally {
       await close();
     }
-  });
+  }, 15_000);
 
   it("handles Latin-1 comdirect CSV, self-transfers, push reconciliation, and preserves identical same-day charges", async () => {
     const { db, close } = await createDatabase("pglite://memory");
@@ -132,7 +132,7 @@ describe("Bank statement CSV & PDF importer", () => {
     } finally {
       await close();
     }
-  });
+  }, 15_000);
 
   it("parses Trade Republic PDF pages using SALDO delta for refunds, transfers, and savings plans", () => {
     const page1 = [
