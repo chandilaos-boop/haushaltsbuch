@@ -968,7 +968,7 @@ export async function importExcelWorkbook(
  */
 export async function generateExcelTemplateBuffer(): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Live-Haushaltsbuch";
+  wb.creator = "Haushaltsbuch";
   wb.created = new Date();
 
   const sheet = wb.addWorksheet("Buchungen");

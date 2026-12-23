@@ -43,7 +43,7 @@ export default function LoginPage() {
           </div>
           <div>
             <h1 className="text-lg font-semibold tracking-tight">
-              Live-Haushaltsbuch
+              Haushaltsbuch
             </h1>
             <p className="text-xs text-[var(--text-muted)]">
               Privater Einzelbenutzer-Zugang

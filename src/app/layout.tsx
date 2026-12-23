@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Live-Haushaltsbuch",
+  title: "Haushaltsbuch",
   description:
     "Privates Haushaltsbuch mit Monatsübersicht, Budgetpuffer und automatischem Import.",
   manifest: "/manifest.json",

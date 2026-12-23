@@ -35,7 +35,7 @@ export async function generateExcelExportBuffer(params: {
   const { year, month, transactions, categories, accounts, budgets } = params;
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Live-Haushaltsbuch";
+  wb.creator = "Haushaltsbuch";
   wb.created = new Date();
 
   const catMap = new Map(categories.map((c) => [c.id, c]));
