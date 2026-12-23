@@ -6,6 +6,32 @@ import type {
   DailyExpensePoint,
 } from "@/lib/finance/summary";
 
+const NICE_EUR_STEPS = [
+  10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 25000,
+];
+
+function computeNiceYAxis(rawMaxCents: number): {
+  maxCents: number;
+  ticksCents: number[];
+} {
+  const rawMaxEur = Math.max(10, rawMaxCents / 100);
+  const stepEur =
+    NICE_EUR_STEPS.find((s) => Math.ceil(rawMaxEur / s) <= 6) ??
+    Math.ceil(rawMaxEur / 5 / 1000) * 1000;
+  const maxEur = Math.ceil(rawMaxEur / stepEur) * stepEur;
+  const ticksCents: number[] = [];
+  for (let v = 0; v <= maxEur; v += stepEur) {
+    ticksCents.push(v * 100);
+  }
+  return { maxCents: maxEur * 100, ticksCents };
+}
+
+function formatAxisEuro(cents: number): string {
+  return `${new Intl.NumberFormat("de-DE", {
+    maximumFractionDigits: 0,
+  }).format(Math.round(cents / 100))} €`;
+}
+
 export function DailySpendingChart({
   data,
   budgetCents,
@@ -25,24 +51,30 @@ export function DailySpendingChart({
     1000,
     ...data.map((d) => Math.max(0, d.netExpenseCents))
   );
-  const maxCum = Math.max(
+  const rawMaxCum = Math.max(
     budgetCents ?? 0,
     ...data.map((d) => Math.max(0, d.cumulativeNetExpenseCents)),
     1000
   );
+  const { maxCents: maxCum, ticksCents } = computeNiceYAxis(rawMaxCum);
 
-  const width = 560;
-  const height = 180;
-  const padX = 12;
-  const padY = 16;
-  const plotW = width - padX * 2;
-  const plotH = height - padY * 2;
+  const width = 580;
+  const height = 210;
+  const padLeft = 58;
+  const padRight = 12;
+  const padTop = 14;
+  const padBottom = 24;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
 
   const points = data.map((d, idx) => {
     const x =
-      padX + (data.length > 1 ? (idx / (data.length - 1)) * plotW : plotW / 2);
+      padLeft +
+      (data.length > 1 ? (idx / (data.length - 1)) * plotW : plotW / 2);
     const y =
-      padY + plotH - (Math.max(0, d.cumulativeNetExpenseCents) / maxCum) * plotH;
+      padTop +
+      plotH -
+      (Math.max(0, d.cumulativeNetExpenseCents) / maxCum) * plotH;
     return { x, y, ...d };
   });
 
@@ -50,35 +82,53 @@ export function DailySpendingChart({
     .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
     .join(" ");
 
-  const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(padY + plotH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padY + plotH).toFixed(1)} Z`;
+  const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
 
   const budgetY =
     budgetCents !== null
-      ? padY + plotH - (budgetCents / maxCum) * plotH
+      ? padTop + plotH - (budgetCents / maxCum) * plotH
       : null;
+
+  const xTickDays = [1, 10, 20, data.length].filter(
+    (d, i, arr) => d <= data.length && arr.indexOf(d) === i
+  );
 
   return (
     <div className="w-full">
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-44 overflow-visible"
+        className="w-full h-52 overflow-visible"
         role="img"
         aria-label="Kumulierter Ausgabenverlauf im Monat"
       >
-        {/* Subtle horizontal grid */}
-        {[0.25, 0.5, 0.75, 1].map((f) => {
-          const y = padY + plotH * (1 - f);
+        {/* Horizontal grid + Y-axis labels */}
+        {ticksCents.map((tickCents) => {
+          const y = padTop + plotH - (tickCents / maxCum) * plotH;
           return (
-            <line
-              key={f}
-              x1={padX}
-              x2={width - padX}
-              y1={y}
-              y2={y}
-              stroke="currentColor"
-              className="text-slate-200 dark:text-zinc-800"
-              strokeWidth="1"
-            />
+            <g key={tickCents}>
+              <line
+                x1={padLeft}
+                x2={width - padRight}
+                y1={y}
+                y2={y}
+                stroke="currentColor"
+                className={
+                  tickCents === 0
+                    ? "text-slate-300 dark:text-zinc-700"
+                    : "text-slate-200 dark:text-zinc-800"
+                }
+                strokeWidth="1"
+              />
+              <text
+                x={padLeft - 8}
+                y={y}
+                textAnchor="end"
+                dominantBaseline="middle"
+                className="fill-slate-500 dark:fill-zinc-400 text-[10px] tabular-nums"
+              >
+                {formatAxisEuro(tickCents)}
+              </text>
+            </g>
           );
         })}
 
@@ -90,7 +140,7 @@ export function DailySpendingChart({
             <rect
               key={p.day}
               x={p.x - 3}
-              y={padY + plotH - barH}
+              y={padTop + plotH - barH}
               width="6"
               height={barH}
               rx="2"
@@ -120,8 +170,8 @@ export function DailySpendingChart({
         {budgetY !== null && (
           <g>
             <line
-              x1={padX}
-              x2={width - padX}
+              x1={padLeft}
+              x2={width - padRight}
               y1={budgetY}
               y2={budgetY}
               stroke="currentColor"
@@ -130,7 +180,7 @@ export function DailySpendingChart({
               strokeDasharray="4 4"
             />
             <text
-              x={width - padX}
+              x={width - padRight}
               y={Math.max(12, budgetY - 5)}
               textAnchor="end"
               className="fill-amber-600 dark:fill-amber-400 text-[10px] font-medium"
@@ -139,14 +189,26 @@ export function DailySpendingChart({
             </text>
           </g>
         )}
-      </svg>
 
-      <div className="flex justify-between text-[11px] text-[var(--text-muted)] mt-1 px-1 tabular-nums">
-        <span>1.</span>
-        <span>10.</span>
-        <span>20.</span>
-        <span>{data.length}.</span>
-      </div>
+        {/* X-axis day labels aligned with plotted points */}
+        {xTickDays.map((day) => {
+          const pt = points[day - 1];
+          if (!pt) return null;
+          const anchor =
+            day === 1 ? "start" : day === data.length ? "end" : "middle";
+          return (
+            <text
+              key={day}
+              x={pt.x}
+              y={height - 4}
+              textAnchor={anchor}
+              className="fill-slate-500 dark:fill-zinc-400 text-[10px] tabular-nums"
+            >
+              {day}.
+            </text>
+          );
+        })}
+      </svg>
     </div>
   );
 }
