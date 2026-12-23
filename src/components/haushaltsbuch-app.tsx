@@ -125,8 +125,6 @@ export function HaushaltsbuchApp() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
-      const idx = Number.parseInt(e.key, 10) - 1;
-      if (idx < 0 || idx >= TAB_SHORTCUTS.length) return;
 
       const target = e.target as HTMLElement | null;
       if (
@@ -139,8 +137,23 @@ export function HaushaltsbuchApp() {
         return;
       }
 
-      e.preventDefault();
-      setTab(TAB_SHORTCUTS[idx]);
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setMonth((m) => shiftMonth(m, -1));
+        return;
+      }
+
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setMonth((m) => shiftMonth(m, 1));
+        return;
+      }
+
+      if (/^[1-5]$/.test(e.key)) {
+        const idx = Number(e.key) - 1;
+        e.preventDefault();
+        setTab(TAB_SHORTCUTS[idx]);
+      }
     };
 
     window.addEventListener("keydown", onKeyDown);
@@ -391,6 +404,7 @@ export function HaushaltsbuchApp() {
                 onClick={() => setMonth((m) => shiftMonth(m, -1))}
                 className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 hover:bg-[var(--surface-muted)] shrink-0"
                 aria-label="Vorheriger Monat"
+                title="Vorheriger Monat (⌘←)"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -402,6 +416,7 @@ export function HaushaltsbuchApp() {
                 onClick={() => setMonth((m) => shiftMonth(m, 1))}
                 className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 hover:bg-[var(--surface-muted)] shrink-0"
                 aria-label="Nächster Monat"
+                title="Nächster Monat (⌘→)"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
