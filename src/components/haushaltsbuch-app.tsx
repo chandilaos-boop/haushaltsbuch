@@ -48,6 +48,14 @@ import type {
 
 type TabKey = "overview" | "yearly" | "transactions" | "review" | "settings";
 
+const TAB_SHORTCUTS: TabKey[] = [
+  "overview",
+  "yearly",
+  "transactions",
+  "review",
+  "settings",
+];
+
 function shiftMonth(monthKey: string, delta: number): string {
   const [y, m] = monthKey.split("-").map(Number);
   const d = new Date(Date.UTC(y, m - 1 + delta, 1));
@@ -112,6 +120,31 @@ export function HaushaltsbuchApp() {
       document.removeEventListener("visibilitychange", onVisibility);
       window.clearInterval(themeTimer);
     };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      const idx = Number.parseInt(e.key, 10) - 1;
+      if (idx < 0 || idx >= TAB_SHORTCUTS.length) return;
+
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      e.preventDefault();
+      setTab(TAB_SHORTCUTS[idx]);
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   const fetchAll = useCallback(async () => {
@@ -291,7 +324,7 @@ export function HaushaltsbuchApp() {
         </div>
 
         <nav className="space-y-1 flex-1">
-          {navItems.map((item) => {
+          {navItems.map((item, idx) => {
             const Icon = item.icon;
             const active = tab === item.key;
             return (
@@ -299,6 +332,7 @@ export function HaushaltsbuchApp() {
                 key={item.key}
                 type="button"
                 onClick={() => setTab(item.key)}
+                title={`${item.label} (⌘${idx + 1})`}
                 className={`w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition ${
                   active
                     ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
@@ -309,11 +343,22 @@ export function HaushaltsbuchApp() {
                   <Icon className="h-4 w-4" />
                   {item.label}
                 </span>
-                {item.badge !== undefined && (
-                  <span className="rounded-full bg-amber-500 text-white px-2 py-0.5 text-[10px] font-semibold">
-                    {item.badge}
-                  </span>
-                )}
+                <span className="flex items-center gap-1.5">
+                  {item.badge !== undefined && (
+                    <span className="rounded-full bg-amber-500 text-white px-2 py-0.5 text-[10px] font-semibold">
+                      {item.badge}
+                    </span>
+                  )}
+                  <kbd
+                    className={`font-sans text-[11px] tabular-nums ${
+                      active
+                        ? "text-white/60 dark:text-zinc-950/60"
+                        : "text-[var(--text-muted)]/60"
+                    }`}
+                  >
+                    ⌘{idx + 1}
+                  </kbd>
+                </span>
               </button>
             );
           })}
