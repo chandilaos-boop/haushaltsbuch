@@ -398,15 +398,18 @@ export function HaushaltsbuchApp() {
         <header className="fixed top-0 inset-x-0 lg:sticky lg:inset-x-auto z-30 border-b border-[var(--border)] bg-[var(--bg)] px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+0.85rem)] pb-3">
           <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
             {/* Month Switcher */}
-            <div className="flex items-center gap-1 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
                 onClick={() => setMonth((m) => shiftMonth(m, -1))}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 hover:bg-[var(--surface-muted)] shrink-0"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 lg:px-2 hover:bg-[var(--surface-muted)] shrink-0"
                 aria-label="Vorheriger Monat"
                 title="Vorheriger Monat (⌘←)"
               >
                 <ChevronLeft className="h-4 w-4" />
+                <kbd className="hidden lg:inline font-sans text-[11px] text-[var(--text-muted)]/60">
+                  ⌘←
+                </kbd>
               </button>
               <span className="min-w-28 sm:min-w-36 text-center text-xs sm:text-sm font-semibold capitalize truncate">
                 {formatBerlinMonthLabel(month)}
@@ -414,10 +417,13 @@ export function HaushaltsbuchApp() {
               <button
                 type="button"
                 onClick={() => setMonth((m) => shiftMonth(m, 1))}
-                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 hover:bg-[var(--surface-muted)] shrink-0"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 lg:px-2 hover:bg-[var(--surface-muted)] shrink-0"
                 aria-label="Nächster Monat"
                 title="Nächster Monat (⌘→)"
               >
+                <kbd className="hidden lg:inline font-sans text-[11px] text-[var(--text-muted)]/60">
+                  ⌘→
+                </kbd>
                 <ChevronRight className="h-4 w-4" />
               </button>
             </div>
