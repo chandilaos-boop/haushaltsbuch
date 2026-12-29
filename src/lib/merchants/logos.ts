@@ -1,13 +1,16 @@
 export interface MerchantBrandMatch {
   brand: string;
-  domain: string;
+  domain?: string;
+  /** Built-in custom SVG logo identifier (e.g. for local places without a domain logo). */
+  customIcon?: "ulenspiegel";
   /** Optional background color behind the logo for contrast (defaults to white). */
   bgColor?: string;
 }
 
 interface BrandRule {
   brand: string;
-  domain: string;
+  domain?: string;
+  customIcon?: "ulenspiegel";
   patterns: string[];
   bgColor?: string;
 }
@@ -18,8 +21,8 @@ interface BrandRule {
  */
 const BRAND_RULES: BrandRule[] = [
   // --- Supermärkte & Lebensmittel ---
-  { brand: "EDEKA", domain: "edeka.de", patterns: ["edeka", "e center", "ecenter", "e-center", "marktkauf"] },
-  { brand: "REWE", domain: "rewe.de", patterns: ["rewe", "nahkauf"] },
+  { brand: "EDEKA", domain: "edeka.de", patterns: ["edeka", "e center", "ecenter", "e-center", "marktkauf", "nahkauf"] },
+  { brand: "REWE", domain: "rewe.de", patterns: ["rewe"] },
   { brand: "ALDI", domain: "aldi-nord.de", patterns: ["aldi", "aldi nord", "aldi sued", "aldi süd"] },
   { brand: "Lidl", domain: "lidl.de", patterns: ["lidl"] },
   { brand: "Kaufland", domain: "kaufland.de", patterns: ["kaufland"] },
@@ -74,6 +77,8 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "Adobe", domain: "adobe.com", patterns: ["adobe"] },
   { brand: "GitHub", domain: "github.com", patterns: ["github"] },
   { brand: "Vercel", domain: "vercel.com", patterns: ["vercel"] },
+  { brand: "Netlify", domain: "netlify.com", patterns: ["netlify"] },
+  { brand: "Wispr Flow", domain: "wisprflow.ai", patterns: ["wispr", "wispr flow", "wisprflow"] },
   { brand: "Cloudflare", domain: "cloudflare.com", patterns: ["cloudflare"] },
   { brand: "Hetzner", domain: "hetzner.com", patterns: ["hetzner"] },
   { brand: "IONOS", domain: "ionos.de", patterns: ["ionos", "1&1 ionos"] },
@@ -110,6 +115,7 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "congstar", domain: "congstar.de", patterns: ["congstar"] },
   { brand: "fraenk", domain: "fraenk.de", patterns: ["fraenk"] },
   { brand: "1&1", domain: "1und1.de", patterns: ["1&1", "1und1"] },
+  { brand: "freenet", domain: "freenet.de", patterns: ["freenet", "mobilcom", "klarmobil"] },
   { brand: "SIMon mobile", domain: "simonmobile.de", patterns: ["simon mobile"] },
 
   // --- Mobilität, Tanken & Reisen ---
@@ -136,6 +142,8 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "ADAC", domain: "adac.de", patterns: ["adac"] },
   { brand: "TIER", domain: "tier.app", patterns: ["tier mobility"] },
   { brand: "Lime", domain: "li.me", patterns: ["lime"] },
+  { brand: "Qick", domain: "qickscooters.com", patterns: ["qick", "quick scooter", "quick roller"], bgColor: "#facc15" },
+  { brand: "KVG Kassel", domain: "kvg.de", patterns: ["kvg", "kasseler verkehrs", "nvv"] },
 
   // --- Essen, Cafés & Lieferdienste ---
   { brand: "Lieferando", domain: "lieferando.de", patterns: ["lieferando", "takeaway.com"] },
@@ -154,6 +162,7 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "dean&david", domain: "deananddavid.com", patterns: ["dean&david", "dean and david"] },
   { brand: "Hans im Glück", domain: "hansimglueck-burgergrill.de", patterns: ["hans im glück", "hans im glueck"] },
   { brand: "Too Good To Go", domain: "toogoodtogo.com", patterns: ["too good to go", "toogoodtogo"] },
+  { brand: "Ulenspiegel", customIcon: "ulenspiegel", patterns: ["ulenspiegel", "eulenspiegel"], bgColor: "#fef3c7" },
 
   // --- Shopping, Elektronik & Mode ---
   { brand: "Zalando", domain: "zalando.de", patterns: ["zalando"] },
@@ -188,10 +197,10 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "Zooplus", domain: "zooplus.de", patterns: ["zooplus"] },
 
   // --- Banken, Finanzen & Versicherungen ---
-  { brand: "Trade Republic", domain: "traderepublic.com", patterns: ["trade republic", "traderepublic"] },
+  { brand: "Trade Republic", domain: "traderepublic.com", patterns: ["trade republic", "traderepublic", "sparplan"] },
   { brand: "N26", domain: "n26.com", patterns: ["n26"] },
   { brand: "comdirect", domain: "comdirect.de", patterns: ["comdirect"] },
-  { brand: "PayPal", domain: "paypal.com", patterns: ["paypal"] },
+  { brand: "PayPal", domain: "paypal.com", patterns: ["paypal", "pay pal", "pp.", "pp *"] },
   { brand: "Klarna", domain: "klarna.com", patterns: ["klarna"] },
   { brand: "Sparkasse", domain: "sparkasse.de", patterns: ["sparkasse"] },
   { brand: "ING", domain: "ing.de", patterns: ["ing-diba", "ing diba"] },
@@ -206,7 +215,11 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "AOK", domain: "aok.de", patterns: ["aok "] },
   { brand: "BARMER", domain: "barmer.de", patterns: ["barmer"] },
 
-  // --- Fitness & Gesundheit ---
+  // --- Fitness, Sport, Kultur & Bildung ---
+  { brand: "Wellhub", domain: "wellhub.com", patterns: ["wellhub", "gympass"] },
+  { brand: "EC Kassel Huskies", domain: "kassel-huskies.de", patterns: ["kassel huskies", "ec kassel", "huskies"] },
+  { brand: "Probonio Arena", domain: "probonio-arena.de", patterns: ["nordhessen arena", "probonio arena", "probonio"] },
+  { brand: "Universität Kassel", domain: "uni-kassel.de", patterns: ["universität kassel", "universitaet kassel", "uni kassel", "uni-kassel", "studierendenwerk kassel"] },
   { brand: "McFIT", domain: "mcfit.com", patterns: ["mcfit", "rsg group"] },
   { brand: "FitX", domain: "fitx.de", patterns: ["fitx"] },
   { brand: "Urban Sports Club", domain: "urbansportsclub.com", patterns: ["urban sports", "urbansportsclub"] },
@@ -268,11 +281,13 @@ export function resolveMerchantBrand(
       if (!p) continue;
       // Short patterns (<= 3 chars like "dm", "kfc", "aok", "obi", "n26", "dkb", "dhl", "ups", "dpd")
       // require word boundaries so "dm" does not match "admin" or "nordmann".
+      const endsWithSeparator = /[^a-z0-9äöüß]$/.test(p);
       const matched =
         p.length <= 4
-          ? new RegExp(`(^|[^a-z0-9äöüß])${escapeRegExp(p)}([^a-z0-9äöüß]|$)`, "i").test(
-              hay
-            )
+          ? new RegExp(
+              `(^|[^a-z0-9äöüß])${escapeRegExp(p)}${endsWithSeparator ? "" : "([^a-z0-9äöüß]|$)"}`,
+              "i"
+            ).test(hay)
           : hay.includes(p);
 
       if (matched) {
@@ -288,6 +303,7 @@ export function resolveMerchantBrand(
     return {
       brand: best.rule.brand,
       domain: best.rule.domain,
+      customIcon: best.rule.customIcon,
       bgColor: best.rule.bgColor,
     };
   }

@@ -15,17 +15,30 @@ describe("Händler-Logo-Zuordnung", () => {
     expect(resolveMerchantBrand("Bauhaus")?.domain).toBe("bauhaus.info");
     expect(resolveMerchantBrand("Apple")?.domain).toBe("apple.com");
     expect(resolveMerchantBrand("EDEKA Markt 123")?.domain).toBe("edeka.de");
+    expect(resolveMerchantBrand("Nahkauf Kassel")?.domain).toBe("edeka.de");
     expect(resolveMerchantBrand("Rossmann Filiale")?.domain).toBe("rossmann.de");
     expect(resolveMerchantBrand("dm-drogerie markt")?.domain).toBe("dm.de");
     expect(resolveMerchantBrand("dm 1422")?.domain).toBe("dm.de");
     expect(resolveMerchantBrand("REWE Sagt Danke")?.domain).toBe("rewe.de");
+    expect(resolveMerchantBrand("PayPal")?.domain).toBe("paypal.com");
+    expect(resolveMerchantBrand("PP.1234.PP")?.domain).toBe("paypal.com");
+    expect(resolveMerchantBrand("Qick")?.domain).toBe("qickscooters.com");
+    expect(resolveMerchantBrand("KVG Kassel")?.domain).toBe("kvg.de");
+    expect(resolveMerchantBrand("Ulenspiegel")?.customIcon).toBe("ulenspiegel");
+    expect(resolveMerchantBrand("EC Kassel Huskies")?.domain).toBe("kassel-huskies.de");
+    expect(resolveMerchantBrand("Nordhessen Arena Kassel")?.domain).toBe("probonio-arena.de");
+    expect(resolveMerchantBrand("freenet Mobilfunk")?.domain).toBe("freenet.de");
+    expect(resolveMerchantBrand("Sparplan ETF")?.domain).toBe("traderepublic.com");
+    expect(resolveMerchantBrand("Wellhub")?.domain).toBe("wellhub.com");
+    expect(resolveMerchantBrand("Universität Kassel")?.domain).toBe("uni-kassel.de");
+    expect(resolveMerchantBrand("Netlify")?.domain).toBe("netlify.com");
+    expect(resolveMerchantBrand("Wispr Flow")?.domain).toBe("wisprflow.ai");
   });
 
   it("verhindert Fehlzuordnungen bei kurzen Kürzeln und lokalen Händlern", () => {
-    expect(resolveMerchantBrand("Nordhessen Arena Kassel")).toBeNull();
-    expect(resolveMerchantBrand("EC Kassel Huskies")).toBeNull();
     expect(resolveMerchantBrand("Bäckerei Nordmann")).toBeNull();
     expect(resolveMerchantBrand("Admin Services")).toBeNull();
+    expect(resolveMerchantBrand("Completed: Jan-Hendrik Pfleging")).toBeNull();
   });
 
   it("erkennt explizite Domains im Händlernamen, ignoriert aber Zahlungsdienstleister-Domains", () => {

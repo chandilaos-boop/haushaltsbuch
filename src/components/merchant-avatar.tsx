@@ -80,6 +80,55 @@ function resolveFallbackIcon(
   return Coins;
 }
 
+function UlenspiegelLogo() {
+  return (
+    <svg
+      viewBox="0 0 40 40"
+      className="h-8 w-8"
+      role="img"
+      aria-label="Ulenspiegel"
+    >
+      {/* Narrenkappe */}
+      <path
+        d="M9 17 C8 9, 15 5, 20 11 C25 5, 32 9, 31 17 Z"
+        fill="#dc2626"
+      />
+      <path
+        d="M20 11 C25 5, 32 9, 31 17 L20 16 Z"
+        fill="#16a34a"
+      />
+      {/* Kleine Schellen an den Zipfeln */}
+      <circle cx="8.5" cy="11.5" r="2.2" fill="#facc15" stroke="#92400e" strokeWidth="0.7" />
+      <circle cx="31.5" cy="11.5" r="2.2" fill="#facc15" stroke="#92400e" strokeWidth="0.7" />
+      {/* Eulenkopf */}
+      <ellipse cx="20" cy="24.5" rx="11" ry="10" fill="#78350f" />
+      <ellipse cx="20" cy="26.5" rx="7.5" ry="6.8" fill="#fde68a" />
+      {/* Linkes Auge (groß & wach) */}
+      <circle cx="15.5" cy="23.5" r="3.4" fill="#ffffff" stroke="#78350f" strokeWidth="1" />
+      <circle cx="16.2" cy="23.5" r="1.6" fill="#0f172a" />
+      <circle cx="16.8" cy="22.8" r="0.55" fill="#ffffff" />
+      {/* Rechtes Auge (freches Zwinkern) */}
+      <path
+        d="M22.2 23.8 Q24.8 21.3 27.4 23.8"
+        fill="none"
+        stroke="#0f172a"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+      {/* Schnabel */}
+      <path d="M18.4 26.2 L21.6 26.2 L20 29.4 Z" fill="#f59e0b" />
+      {/* Schmunzeln */}
+      <path
+        d="M17.2 30.8 Q20 32.6 22.8 30.4"
+        fill="none"
+        stroke="#78350f"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export function MerchantAvatar({
   merchant,
   type,
@@ -93,10 +142,14 @@ export function MerchantAvatar({
   categoryColor?: string;
   size?: "sm" | "md";
 }) {
-  const brand = type === "transfer" ? null : resolveMerchantBrand(merchant);
+  const brand = resolveMerchantBrand(merchant);
   const [failedDomain, setFailedDomain] = useState<string | null>(null);
 
-  const showLogo = Boolean(brand && failedDomain !== brand.domain);
+  const showCustom = Boolean(brand?.customIcon);
+  const showRemoteLogo = Boolean(
+    brand?.domain && !showCustom && failedDomain !== brand.domain
+  );
+  const hasBrandVisual = showCustom || showRemoteLogo;
   const FallbackIcon = resolveFallbackIcon(type, categoryId);
 
   const boxSize = size === "sm" ? "h-9 w-9 rounded-lg" : "h-10 w-10 rounded-xl";
@@ -107,24 +160,26 @@ export function MerchantAvatar({
     <div className="relative shrink-0">
       <div
         className={`${boxSize} flex items-center justify-center overflow-hidden border border-[var(--border)] transition-colors ${
-          showLogo
+          hasBrandVisual
             ? ""
             : "bg-[var(--surface-muted)] text-[var(--text-muted)]"
         }`}
         style={
-          showLogo
+          hasBrandVisual
             ? { backgroundColor: brand!.bgColor ?? "#ffffff" }
             : undefined
         }
       >
-        {showLogo ? (
+        {showCustom && brand?.customIcon === "ulenspiegel" ? (
+          <UlenspiegelLogo />
+        ) : showRemoteLogo && brand?.domain ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={buildMerchantLogoUrl(brand!.domain)}
-            alt={brand!.brand}
+            src={buildMerchantLogoUrl(brand.domain)}
+            alt={brand.brand}
             loading="lazy"
             decoding="async"
-            onError={() => setFailedDomain(brand!.domain)}
+            onError={() => setFailedDomain(brand.domain ?? null)}
             className="h-7 w-7 object-contain"
           />
         ) : (
