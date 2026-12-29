@@ -143,7 +143,7 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "TIER", domain: "tier.app", patterns: ["tier mobility"] },
   { brand: "Lime", domain: "li.me", patterns: ["lime"] },
   { brand: "Qick", domain: "qickscooters.com", patterns: ["qick", "quick scooter", "quick roller"], bgColor: "#facc15" },
-  { brand: "KVG Kassel", domain: "kvg.de", patterns: ["kvg", "kasseler verkehrs", "nvv"] },
+  { brand: "KVG Kassel", domain: "kvg.de", patterns: ["kvg", "kasseler verkehrs", "kassel verk", "nvv"] },
 
   // --- Essen, Cafés & Lieferdienste ---
   { brand: "Lieferando", domain: "lieferando.de", patterns: ["lieferando", "takeaway.com"] },

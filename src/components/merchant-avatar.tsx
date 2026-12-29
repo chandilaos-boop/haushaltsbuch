@@ -133,7 +133,6 @@ export function MerchantAvatar({
   merchant,
   type,
   categoryId,
-  categoryColor,
   size = "md",
 }: {
   merchant: string;
@@ -154,43 +153,35 @@ export function MerchantAvatar({
 
   const boxSize = size === "sm" ? "h-9 w-9 rounded-lg" : "h-10 w-10 rounded-xl";
   const iconSize = size === "sm" ? "h-4 w-4" : "h-[18px] w-[18px]";
-  const dotColor = categoryColor ?? "#94a3b8";
 
   return (
-    <div className="relative shrink-0">
-      <div
-        className={`${boxSize} flex items-center justify-center overflow-hidden border border-[var(--border)] transition-colors ${
-          hasBrandVisual
-            ? ""
-            : "bg-[var(--surface-muted)] text-[var(--text-muted)]"
-        }`}
-        style={
-          hasBrandVisual
-            ? { backgroundColor: brand!.bgColor ?? "#ffffff" }
-            : undefined
-        }
-      >
-        {showCustom && brand?.customIcon === "ulenspiegel" ? (
-          <UlenspiegelLogo />
-        ) : showRemoteLogo && brand?.domain ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={buildMerchantLogoUrl(brand.domain)}
-            alt={brand.brand}
-            loading="lazy"
-            decoding="async"
-            onError={() => setFailedDomain(brand.domain ?? null)}
-            className="h-7 w-7 object-contain"
-          />
-        ) : (
-          <FallbackIcon className={iconSize} strokeWidth={1.9} />
-        )}
-      </div>
-      <span
-        className="absolute -top-0.5 -left-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--surface)]"
-        style={{ backgroundColor: dotColor }}
-        aria-hidden="true"
-      />
+    <div
+      className={`${boxSize} shrink-0 flex items-center justify-center overflow-hidden border border-[var(--border)] transition-colors ${
+        hasBrandVisual
+          ? ""
+          : "bg-[var(--surface-muted)] text-[var(--text-muted)]"
+      }`}
+      style={
+        hasBrandVisual
+          ? { backgroundColor: brand!.bgColor ?? "#ffffff" }
+          : undefined
+      }
+    >
+      {showCustom && brand?.customIcon === "ulenspiegel" ? (
+        <UlenspiegelLogo />
+      ) : showRemoteLogo && brand?.domain ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={buildMerchantLogoUrl(brand.domain)}
+          alt={brand.brand}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedDomain(brand.domain ?? null)}
+          className="h-7 w-7 object-contain"
+        />
+      ) : (
+        <FallbackIcon className={iconSize} strokeWidth={1.9} />
+      )}
     </div>
   );
 }
