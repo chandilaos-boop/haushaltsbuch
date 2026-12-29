@@ -4,6 +4,10 @@ import { useState } from "react";
 import { Check, AlertTriangle, Trash2 } from "lucide-react";
 import { formatCents, parseUserAmountToCents } from "@/lib/finance/money";
 import { formatBerlinDateTime } from "@/lib/finance/timezone";
+import {
+  defaultCategoryIdForType,
+  type TransactionType,
+} from "@/lib/finance/transaction-types";
 import type {
   AccountDTO,
   CategoryDTO,
@@ -32,9 +36,7 @@ function ReviewItemCard({
   const [currency, setCurrency] = useState(
     item.parsedPayload?.suggestedCurrency ?? "EUR"
   );
-  const [type, setType] = useState<"expense" | "income" | "refund" | "transfer">(
-    "expense"
-  );
+  const [type, setType] = useState<TransactionType>("expense");
   const [merchant, setMerchant] = useState(
     item.parsedPayload?.suggestedMerchant ?? item.title ?? ""
   );
@@ -141,16 +143,22 @@ function ReviewItemCard({
         </select>
         <select
           value={type}
-          onChange={(e) =>
-            setType(
-              e.target.value as "expense" | "income" | "refund" | "transfer"
-            )
-          }
+          onChange={(e) => {
+            const next = e.target.value as TransactionType;
+            setType(next);
+            const defCat = defaultCategoryIdForType(next);
+            if (defCat) setCategoryId(defCat);
+          }}
           className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs"
         >
           <option value="expense">Ausgabe</option>
           <option value="income">Einnahme</option>
           <option value="refund">Erstattung</option>
+          <option value="saving">Sparen</option>
+          <option value="saving_withdrawal">Spar-Entnahme</option>
+          <option value="investment">Investition</option>
+          <option value="investment_withdrawal">Depot-Entnahme</option>
+          <option value="debt_repayment">Schuldentilgung</option>
           <option value="transfer">Transfer</option>
         </select>
         <input

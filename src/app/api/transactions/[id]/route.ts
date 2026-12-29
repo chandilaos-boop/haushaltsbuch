@@ -6,12 +6,13 @@ import { getDb } from "@/db/client";
 import { merchantRules, transactions } from "@/db/schema";
 import { requireOwnerSession } from "@/lib/auth";
 import { parseBerlinDateTime } from "@/lib/finance/timezone";
+import { TRANSACTION_TYPE_VALUES } from "@/lib/finance/transaction-types";
 
 const updateTxSchema = z.object({
   occurredAt: z.string().min(1).optional(),
   amountCents: z.number().int().positive().optional(),
   currency: z.string().min(3).max(5).optional(),
-  type: z.enum(["income", "expense", "refund", "transfer"]).optional(),
+  type: z.enum(TRANSACTION_TYPE_VALUES).optional(),
   merchant: z.string().min(1).max(120).optional(),
   note: z.string().max(400).optional(),
   categoryId: z.string().nullable().optional(),

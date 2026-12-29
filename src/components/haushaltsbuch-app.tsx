@@ -24,6 +24,10 @@ import {
   Check,
 } from "lucide-react";
 import { formatCents } from "@/lib/finance/money";
+import {
+  TRANSACTION_TYPE_LABELS,
+  isWealthBuildingType,
+} from "@/lib/finance/transaction-types";
 import { formatRecurrenceLabel } from "@/lib/finance/merchant-rules";
 import {
   formatBerlinDateTime,
@@ -653,6 +657,67 @@ export function HaushaltsbuchApp() {
                 </div>
               </div>
 
+              {/* Vermögensaufbau / Sparrate (separat von Konsumausgaben & Budget) */}
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+                  <div>
+                    <h3 className="text-sm font-semibold">
+                      Vermögensaufbau & Sparrate
+                    </h3>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      Zählt nicht als Ausgabe und nicht ins Monatsbudget.
+                    </p>
+                  </div>
+                  <div className="text-right tabular-nums">
+                    <span
+                      className={`text-lg sm:text-xl font-semibold ${
+                        summary.wealthBuildingCents >= 0
+                          ? "text-teal-700 dark:text-teal-400"
+                          : "text-red-600 dark:text-red-400"
+                      }`}
+                    >
+                      {formatCents(summary.wealthBuildingCents, "EUR", {
+                        showSign: true,
+                      })}
+                    </span>
+                    {summary.savingsRatePct !== null && (
+                      <span className="ml-2 rounded-full bg-teal-500/10 px-2 py-0.5 text-xs font-medium text-teal-700 dark:text-teal-300">
+                        {summary.savingsRatePct.toFixed(1).replace(".", ",")} %
+                        Sparquote
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular-nums">
+                  <div className="rounded-xl bg-[var(--bg)] border border-[var(--border)] px-3.5 py-2.5 flex items-center justify-between">
+                    <span className="text-[var(--text-muted)]">Sparen (netto)</span>
+                    <span className="font-semibold">
+                      {formatCents(summary.savingNetCents, "EUR", {
+                        showSign: summary.savingNetCents !== 0,
+                      })}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-[var(--bg)] border border-[var(--border)] px-3.5 py-2.5 flex items-center justify-between">
+                    <span className="text-[var(--text-muted)]">
+                      Investitionen (netto)
+                    </span>
+                    <span className="font-semibold">
+                      {formatCents(summary.investmentNetCents, "EUR", {
+                        showSign: summary.investmentNetCents !== 0,
+                      })}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-[var(--bg)] border border-[var(--border)] px-3.5 py-2.5 flex items-center justify-between">
+                    <span className="text-[var(--text-muted)]">
+                      Schuldentilgung
+                    </span>
+                    <span className="font-semibold">
+                      {formatCents(summary.debtRepaymentCents)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
               {/* Foreign currencies block (only when present) */}
               {summary.foreignCurrencies.length > 0 && (
                 <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
@@ -743,6 +808,11 @@ export function HaushaltsbuchApp() {
                   <option value="expense">Ausgabe</option>
                   <option value="income">Einnahme</option>
                   <option value="refund">Erstattung</option>
+                  <option value="saving">Sparen</option>
+                  <option value="saving_withdrawal">Spar-Entnahme</option>
+                  <option value="investment">Investition</option>
+                  <option value="investment_withdrawal">Depot-Entnahme</option>
+                  <option value="debt_repayment">Schuldentilgung</option>
                   <option value="transfer">Transfer</option>
                 </select>
                 <select
@@ -785,9 +855,18 @@ export function HaushaltsbuchApp() {
                       ? accountMap.get(tx.accountId)
                       : undefined;
                     const isPositive =
-                      tx.type === "income" || tx.type === "refund";
+                      tx.type === "income" ||
+                      tx.type === "refund" ||
+                      tx.type === "saving_withdrawal" ||
+                      tx.type === "investment_withdrawal";
+                    const isWealth = isWealthBuildingType(tx.type);
                     const signedCents =
-                      tx.type === "expense" ? -tx.amountCents : tx.amountCents;
+                      tx.type === "expense" ||
+                      tx.type === "saving" ||
+                      tx.type === "investment" ||
+                      tx.type === "debt_repayment"
+                        ? -tx.amountCents
+                        : tx.amountCents;
 
                     return (
                       <div
@@ -825,6 +904,11 @@ export function HaushaltsbuchApp() {
                                 Transfer
                               </span>
                             )}
+                            {isWealth && (
+                              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-sky-500/10 text-sky-700 dark:text-sky-300">
+                                {TRANSACTION_TYPE_LABELS[tx.type]}
+                              </span>
+                            )}
                             {tx.type === "refund" && (
                               <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
                                 Erstattung
@@ -849,9 +933,11 @@ export function HaushaltsbuchApp() {
                             className={`text-sm font-semibold tabular-nums ${
                               tx.type === "transfer"
                                 ? "text-[var(--text-muted)]"
-                                : isPositive
-                                  ? "text-emerald-700 dark:text-emerald-400"
-                                  : ""
+                                : isWealth
+                                  ? "text-sky-700 dark:text-sky-300"
+                                  : isPositive
+                                    ? "text-emerald-700 dark:text-emerald-400"
+                                    : ""
                             }`}
                           >
                             {tx.type === "transfer"

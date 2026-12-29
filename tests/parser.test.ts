@@ -120,6 +120,24 @@ describe("Markdown-Reader & Provider-Parser", () => {
     });
   });
 
+  it("parst reale PayPal-Push-Meldung mit Titel 'Du hast erhalten 15,00 € EUR | von Julian Pfleging'", () => {
+    const sample =
+      "- **25.12.2026, 11:41** (PayPal): Du hast erhalten 15,00 € EUR | von Julian Pfleging";
+    const read = parseNotificationsMarkdown(sample);
+    expect(read.entries).toHaveLength(1);
+
+    const parsed = parseNotification(read.entries[0]);
+    expect(parsed).toMatchObject({
+      status: "parsed",
+      provider: "paypal",
+      accountId: "acc_paypal",
+      amountCents: 1500,
+      currency: "EUR",
+      type: "income",
+      merchant: "Julian Pfleging",
+    });
+  });
+
   it("rät niemals bei mehrdeutigen Beträgen", () => {
     const parsed = parseNotification({
       sourceApp: "N26",

@@ -4,6 +4,7 @@ import {
   getBerlinMonthKey,
   parseBerlinDateTime,
 } from "@/lib/finance/timezone";
+import type { TransactionType } from "@/lib/finance/transaction-types";
 import { parseNumberStringToCents } from "@/lib/finance/money";
 import { findMatchingMerchantRule } from "@/lib/finance/merchant-rules";
 import {
@@ -43,7 +44,7 @@ interface NormalizedStatementRow {
   occurredAt: Date | null;
   amountCents: number | null;
   currency: string;
-  type: "income" | "expense" | "refund" | "transfer";
+  type: TransactionType;
   txStatus: "confirmed" | "pending_card";
   merchant: string;
   note: string;

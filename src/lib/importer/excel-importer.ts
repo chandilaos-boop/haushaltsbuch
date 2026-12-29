@@ -141,68 +141,56 @@ function mapMatrixCategory(label: string, section: string): string {
   const s = section.toLowerCase();
 
   if (s === "einkommen" || s === "arbeit") {
-    return l.includes("lehrkräfte") || l.includes("gehalt")
-      ? "cat_gehalt"
-      : "cat_einnahmen_sonstige";
+    if (l.includes("lehrkräfte") || l.includes("gehalt")) return "cat_gehalt";
+    if (l.includes("nachhilfe")) return "cat_nachhilfe";
+    return "cat_einnahmen_sonstige";
   }
   if (s === "transfer") return "cat_transfer";
-  if (l === "lebensmittel") return "cat_lebensmittel";
-  if (l.includes("auswärts essen") || l.includes("restaurant")) {
-    return "cat_restaurant";
+  if (l.includes("schuldentilgung") || l.includes("kfw") || l.includes("studierendenwerk")) {
+    return "cat_schuldentilgung";
   }
+  if (l.includes("zu depot") || l.includes("aus depot") || l.includes("invest")) {
+    return "cat_investitionen";
+  }
+  if (l.includes("sparen") || l.includes("immobilienkonto") || l.includes("notgroschen")) {
+    return "cat_sparen";
+  }
+
+  // Fixkosten-Blöcke
+  if (s === "wohnen") return "cat_wohnen";
+  if (s === "versicherungen") return "cat_versicherungen";
+  if (s === "verträge") return "cat_vertraege";
+  if (s === "abos") return "cat_abos";
+
+  // Variable Kosten (1:1-Mapping auf neue Kategorien)
+  if (l === "lebensmittel" || l.includes("nahrungsergänzung")) return "cat_lebensmittel";
+  if (l.includes("auswärts essen") || l.includes("restaurant")) return "cat_auswaerts";
+  if (l.includes("haushalt") || l.includes("hygiene") || l.includes("garten")) {
+    return "cat_haushalt_hygiene";
+  }
+  if (l.includes("technik") || l.includes("technische geräte")) return "cat_technik";
+  if (l.includes("kleidung")) return "cat_kleidung";
+  if (l.includes("urlaub") || l.includes("reisen")) return "cat_urlaub_reisen";
   if (
+    l.includes("sport") ||
     l.includes("fahrrad") ||
-    l.includes("mobilität") ||
-    l.includes("bahncard") ||
-    l.includes("d-ticket")
-  ) {
-    return "cat_mobilitaet";
-  }
-  if (
+    l.includes("wellness") ||
     l.includes("wellhub") ||
     l.includes("fit+fun") ||
-    l.includes("hochschulsport") ||
-    l.includes("strava") ||
-    l.includes("sport") ||
-    l.includes("wellness") ||
-    l.includes("medizin") ||
-    l.includes("nahrungsergänzung")
+    l.includes("hochschulsport")
   ) {
-    return "cat_gesundheit";
+    return "cat_sport";
   }
-  if (
-    s === "abos" ||
-    l === "handy" ||
-    l === "domain" ||
-    l.includes("netflix") ||
-    l.includes("prime") ||
-    l.includes("chatgpt") ||
-    l.includes("claude") ||
-    l.includes("icloud")
-  ) {
-    return "cat_abos";
+  if (l.includes("unterhaltung")) return "cat_unterhaltung";
+  if (l.includes("geschenke")) return "cat_geschenke";
+  if (l.includes("mobilität") || l.includes("bahncard") || l.includes("d-ticket")) {
+    return "cat_mobilitaet";
   }
-  if (
-    s === "wohnen" ||
-    s === "versicherungen" ||
-    l.includes("haushalt") ||
-    l.includes("hygiene")
-  ) {
-    return "cat_wohnen";
-  }
-  if (
-    l.includes("technik") ||
-    l.includes("kleidung") ||
-    l.includes("unterhaltung") ||
-    l.includes("urlaub") ||
-    l.includes("reisen") ||
-    l.includes("geschenke") ||
-    l.includes("garten") ||
-    l.includes("ausrüstung") ||
-    l.includes("bildung")
-  ) {
-    return "cat_freizeit";
-  }
+  if (l.includes("medizin")) return "cat_medizinisches";
+  if (l.includes("werbungskosten")) return "cat_werbungskosten";
+  if (l.includes("bildung")) return "cat_bildung";
+  if (l.includes("ausrüstung")) return "cat_sonstiges";
+
   return "cat_sonstiges";
 }
 

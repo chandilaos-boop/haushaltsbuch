@@ -184,7 +184,7 @@ describe("Bank statement CSV & PDF importer", () => {
     });
     expect(parsed.entries[2]).toMatchObject({
       direction: "out",
-      txType: "transfer",
+      txType: "investment",
       amountCents: 919,
     });
     expect(parsed.entries[3]).toMatchObject({

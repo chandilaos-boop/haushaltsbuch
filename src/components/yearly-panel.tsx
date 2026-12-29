@@ -127,10 +127,13 @@ export function YearlyPanel({
             </div>
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
               <p className="text-xs text-[var(--text-muted)]">Sparquote</p>
-              <p className="text-xl sm:text-2xl font-semibold tabular-nums mt-1.5">
+              <p className="text-xl sm:text-2xl font-semibold tabular-nums mt-1.5 text-teal-700 dark:text-teal-400">
                 {data.totals.savingsRatePct !== null
                   ? `${data.totals.savingsRatePct.toFixed(1).replace(".", ",")} %`
                   : "—"}
+              </p>
+              <p className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
+                Sparrate: {formatCents(data.totals.wealthBuildingCents)}
               </p>
             </div>
           </div>
@@ -193,6 +196,9 @@ export function YearlyPanel({
                     Fixkosten
                   </th>
                   <th className="py-3 px-3 font-medium text-right">Überschuss</th>
+                  <th className="py-3 px-3 font-medium text-right hidden md:table-cell">
+                    Sparrate
+                  </th>
                   <th className="py-3 px-4 font-medium text-right hidden md:table-cell">
                     Sparquote
                   </th>
@@ -225,6 +231,9 @@ export function YearlyPanel({
                       }`}
                     >
                       {formatCents(m.surplusCents, "EUR", { showSign: true })}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-teal-700 dark:text-teal-400 hidden md:table-cell">
+                      {formatCents(m.wealthBuildingCents)}
                     </td>
                     <td className="py-2.5 px-4 text-right text-[var(--text-muted)] hidden md:table-cell">
                       {m.savingsRatePct !== null

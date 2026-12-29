@@ -1,5 +1,6 @@
 import { berlinWallTimeToUtc } from "@/lib/finance/timezone";
 import { parseNumberStringToCents } from "@/lib/finance/money";
+import type { TransactionType } from "@/lib/finance/transaction-types";
 
 export interface TradeRepublicPdfEntry {
   occurredAt: Date;
@@ -8,7 +9,7 @@ export interface TradeRepublicPdfEntry {
   amountCents: number;
   saldoCents: number;
   direction: "in" | "out";
-  txType: "income" | "expense" | "refund" | "transfer";
+  txType: TransactionType;
   merchant: string;
   note: string;
   rawText: string;
@@ -316,12 +317,12 @@ export function parseTradeRepublicPdfPages(
 
     // Classify transaction type
     const descNorm = normalizeNameForComparison(description);
-    let txType: "income" | "expense" | "refund" | "transfer";
+    let txType: TransactionType;
     if (
       trType === "Handel" ||
       /savings plan execution|sell trade|buy trade/i.test(description)
     ) {
-      txType = "transfer";
+      txType = direction === "in" ? "investment_withdrawal" : "investment";
     } else if (
       trType === "Überweisung" &&
       ownerNorm &&

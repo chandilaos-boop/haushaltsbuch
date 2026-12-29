@@ -48,6 +48,10 @@ export async function GET(request: Request) {
   let totalNetExpenseCents = 0;
   let totalRecurringExpenseCents = 0;
   let totalOneTimeExpenseCents = 0;
+  let totalSavingNetCents = 0;
+  let totalInvestmentNetCents = 0;
+  let totalDebtRepaymentCents = 0;
+  let totalWealthBuildingCents = 0;
 
   for (let m = 1; m <= 12; m++) {
     const monthKey = `${year}-${String(m).padStart(2, "0")}`;
@@ -58,15 +62,14 @@ export async function GET(request: Request) {
       budgetCents: budgetMap.get(monthKey) ?? null,
     });
 
-    const savingsRatePct =
-      summary.incomeCents > 0
-        ? Math.round((summary.surplusCents / summary.incomeCents) * 1000) / 10
-        : null;
-
     totalIncomeCents += summary.incomeCents;
     totalNetExpenseCents += summary.netExpenseCents;
     totalRecurringExpenseCents += summary.recurringExpenseCents;
     totalOneTimeExpenseCents += summary.oneTimeExpenseCents;
+    totalSavingNetCents += summary.savingNetCents;
+    totalInvestmentNetCents += summary.investmentNetCents;
+    totalDebtRepaymentCents += summary.debtRepaymentCents;
+    totalWealthBuildingCents += summary.wealthBuildingCents;
 
     months.push({
       month: monthKey,
@@ -75,15 +78,19 @@ export async function GET(request: Request) {
       recurringExpenseCents: summary.recurringExpenseCents,
       oneTimeExpenseCents: summary.oneTimeExpenseCents,
       surplusCents: summary.surplusCents,
+      savingNetCents: summary.savingNetCents,
+      investmentNetCents: summary.investmentNetCents,
+      debtRepaymentCents: summary.debtRepaymentCents,
+      wealthBuildingCents: summary.wealthBuildingCents,
       budgetCents: summary.budgetCents,
-      savingsRatePct,
+      savingsRatePct: summary.savingsRatePct,
     });
   }
 
   const totalSurplusCents = totalIncomeCents - totalNetExpenseCents;
   const totalSavingsRatePct =
     totalIncomeCents > 0
-      ? Math.round((totalSurplusCents / totalIncomeCents) * 1000) / 10
+      ? Math.round((totalWealthBuildingCents / totalIncomeCents) * 1000) / 10
       : null;
 
   return NextResponse.json({
@@ -94,6 +101,10 @@ export async function GET(request: Request) {
       recurringExpenseCents: totalRecurringExpenseCents,
       oneTimeExpenseCents: totalOneTimeExpenseCents,
       surplusCents: totalSurplusCents,
+      savingNetCents: totalSavingNetCents,
+      investmentNetCents: totalInvestmentNetCents,
+      debtRepaymentCents: totalDebtRepaymentCents,
+      wealthBuildingCents: totalWealthBuildingCents,
       savingsRatePct: totalSavingsRatePct,
     },
     months,

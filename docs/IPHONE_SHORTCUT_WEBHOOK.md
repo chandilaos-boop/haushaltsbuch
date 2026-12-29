@@ -23,7 +23,7 @@ Füge **unterhalb** deiner bestehenden Aktion *„Anfügen an Bankbenachrichtigu
    - **Anfragetext:** `JSON`
    - **Neues Feld hinzufügen (Typ: Text):**
      - **Schlüssel:** `content`
-     - **Text:** `- **[Aktuelles Datum]** ([App]): [Text]` *(exakt dieselbe Zeile wie bei deiner Obsidian-Anfügen-Aktion!)*
+     - **Text:** `- **[Aktuelles Datum]** ([App]): [Titel] | [Text]` *(exakt dieselbe Zeile wie bei deiner Obsidian-Anfügen-Aktion – wichtig: `[Titel]` mitnehmen, weil z. B. PayPal Betrag oder Händler oft im Titel statt im Text sendet!)*
 
 Fertig!
 

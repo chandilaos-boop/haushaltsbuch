@@ -1,8 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { parseUserAmountToCents } from "@/lib/finance/money";
+import {
+  defaultCategoryIdForType,
+  type TransactionType,
+} from "@/lib/finance/transaction-types";
 import type { AccountDTO, CategoryDTO, TransactionDTO } from "./types";
 
 function toLocalInputValue(iso?: string): string {
@@ -64,6 +68,17 @@ export function TransactionModal({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+    };
+  }, []);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -123,8 +138,8 @@ export function TransactionModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
-      <div className="w-full max-w-lg rounded-t-2xl sm:rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4 overflow-hidden overscroll-none touch-pan-y">
+      <div className="w-full max-w-lg rounded-t-2xl sm:rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 shadow-xl max-h-[90dvh] overflow-y-auto overflow-x-hidden overscroll-x-none overscroll-y-contain touch-pan-y">
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-base font-semibold">
             {isEdit ? "Buchung bearbeiten" : "Neue Buchung erfassen"}
@@ -139,33 +154,108 @@ export function TransactionModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-[var(--surface-muted)] p-1">
-            {(
-              [
-                ["expense", "Ausgabe"],
-                ["income", "Einnahme"],
-                ["refund", "Erstattung"],
-                ["transfer", "Transfer"],
-              ] as const
-            ).map(([val, label]) => (
-              <button
-                key={val}
-                type="button"
-                onClick={() => setType(val)}
-                className={`rounded-lg py-1.5 text-xs font-medium transition ${
-                  type === val
-                    ? "bg-[var(--surface)] text-[var(--text)] shadow-xs"
-                    : "text-[var(--text-muted)]"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+        <form onSubmit={handleSubmit} className="space-y-4 min-w-0">
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-[var(--surface-muted)] p-1">
+              {(
+                [
+                  ["expense", "Ausgabe"],
+                  ["income", "Einnahme"],
+                  ["refund", "Erstattung"],
+                  ["transfer", "Transfer"],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => {
+                    setType(val);
+                    const defCat = defaultCategoryIdForType(val);
+                    if (defCat) setCategoryId(defCat);
+                  }}
+                  className={`min-w-0 truncate rounded-lg px-1 py-1.5 text-xs font-medium transition ${
+                    type === val
+                      ? "bg-[var(--surface)] text-[var(--text)] shadow-xs"
+                      : "text-[var(--text-muted)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[var(--surface-muted)] p-1">
+              {(
+                [
+                  ["saving", "Sparen", type === "saving" || type === "saving_withdrawal"],
+                  ["investment", "Investition", type === "investment" || type === "investment_withdrawal"],
+                  ["debt_repayment", "Schuldentilgung", type === "debt_repayment"],
+                ] as const
+              ).map(([val, label, active]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => {
+                    setType(val);
+                    const defCat = defaultCategoryIdForType(val);
+                    if (defCat) setCategoryId(defCat);
+                  }}
+                  className={`min-w-0 truncate rounded-lg px-1.5 py-1.5 text-xs font-medium transition ${
+                    active
+                      ? "bg-[var(--surface)] text-teal-700 dark:text-teal-300 shadow-xs"
+                      : "text-[var(--text-muted)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {(type === "saving" ||
+              type === "saving_withdrawal" ||
+              type === "investment" ||
+              type === "investment_withdrawal") && (
+              <div className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs">
+                <span className="text-[var(--text-muted)]">Richtung</span>
+                <div className="grid grid-cols-2 gap-1 rounded-lg bg-[var(--surface-muted)] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setType(
+                        type.startsWith("saving") ? "saving" : "investment"
+                      )
+                    }
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                      type === "saving" || type === "investment"
+                        ? "bg-[var(--surface)] text-[var(--text)] shadow-xs"
+                        : "text-[var(--text-muted)]"
+                    }`}
+                  >
+                    Einzahlung (+)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setType(
+                        type.startsWith("saving")
+                          ? "saving_withdrawal"
+                          : "investment_withdrawal"
+                      )
+                    }
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                      type === "saving_withdrawal" ||
+                      type === "investment_withdrawal"
+                        ? "bg-[var(--surface)] text-[var(--text)] shadow-xs"
+                        : "text-[var(--text-muted)]"
+                    }`}
+                  >
+                    Entnahme (−)
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2">
+            <div className="col-span-2 min-w-0">
               <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
                 Betrag
               </label>
@@ -176,17 +266,17 @@ export function TransactionModal({
                 placeholder="z. B. 24,90"
                 value={amountInput}
                 onChange={(e) => setAmountInput(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+                className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
                 Währung
               </label>
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
+                className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
               >
                 <option value="EUR">EUR</option>
                 <option value="USD">USD</option>
@@ -196,7 +286,7 @@ export function TransactionModal({
             </div>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
               Händler / Beschreibung
             </label>
@@ -206,12 +296,12 @@ export function TransactionModal({
               placeholder="z. B. REWE, Bäcker, Gehalt"
               value={merchant}
               onChange={(e) => setMerchant(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-teal-600"
+              className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-teal-600"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
                 Datum & Uhrzeit (Berlin)
               </label>
@@ -220,10 +310,10 @@ export function TransactionModal({
                 required
                 value={occurredAt}
                 onChange={(e) => setOccurredAt(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
+                className="block w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
                 Status
               </label>
@@ -232,7 +322,7 @@ export function TransactionModal({
                 onChange={(e) =>
                   setStatus(e.target.value as TransactionDTO["status"])
                 }
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
+                className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
               >
                 <option value="confirmed">Bestätigt</option>
                 <option value="pending_card">Kartenreservierung</option>
@@ -243,14 +333,14 @@ export function TransactionModal({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
                 Kategorie
               </label>
               <select
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
+                className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
               >
                 <option value="">Unkategorisiert</option>
                 {categories.map((c) => (
@@ -260,14 +350,14 @@ export function TransactionModal({
                 ))}
               </select>
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
                 Konto
               </label>
               <select
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
+                className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
               >
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -279,8 +369,8 @@ export function TransactionModal({
           </div>
 
           {/* Einmalig vs. Wiederkehrend (Fixkosten) */}
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 space-y-2.5 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-[var(--text-muted)]">
                 Zahlungsrhythmus
               </span>
@@ -311,7 +401,7 @@ export function TransactionModal({
             </div>
 
             {isRecurring && (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <span className="text-xs text-[var(--text-muted)]">Alle</span>
                 <input
                   type="number"
@@ -319,7 +409,7 @@ export function TransactionModal({
                   max={365}
                   value={intervalValue}
                   onChange={(e) => setIntervalValue(e.target.value)}
-                  className="w-20 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs tabular-nums outline-none"
+                  className="w-20 min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs tabular-nums outline-none"
                 />
                 <select
                   value={intervalUnit}
@@ -328,7 +418,7 @@ export function TransactionModal({
                       e.target.value as "days" | "weeks" | "months" | "years"
                     )
                   }
-                  className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs outline-none"
+                  className="flex-1 min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs outline-none"
                 >
                   <option value="days">Tage</option>
                   <option value="weeks">Wochen</option>
@@ -351,7 +441,7 @@ export function TransactionModal({
             </label>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
               Notiz (optional)
             </label>
@@ -360,7 +450,7 @@ export function TransactionModal({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Zusätzliche Hinweise"
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
+              className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
             />
           </div>
 

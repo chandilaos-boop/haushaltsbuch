@@ -5,7 +5,7 @@ export interface SummaryTransactionInput {
   occurredAt: Date;
   amountCents: number;
   currency: string;
-  type: string; // income | expense | refund | transfer
+  type: string; // income | expense | refund | saving | saving_withdrawal | investment | investment_withdrawal | debt_repayment | transfer
   categoryId: string | null;
   status: string; // confirmed | needs_review | pending_card | ignored
   isRecurring?: boolean;
@@ -55,6 +55,13 @@ export interface MonthlySummary {
   budgetCents: number | null;
   budgetRelevantNetExpenseCents: number;
   budgetRemainingCents: number | null;
+  // Vermögensaufbau (fließt NICHT in Ausgaben/Überschuss/Budget, sondern in Sparrate/Sparquote)
+  savingNetCents: number;
+  investmentNetCents: number;
+  debtRepaymentCents: number;
+  wealthBuildingCents: number;
+  savingsRatePct: number | null;
+  wealthBuildingCount: number;
   transferCount: number;
   pendingCardCount: number;
   needsReviewCount: number;
@@ -84,6 +91,10 @@ export function computeMonthlySummary(params: {
   let recurringExpenseCents = 0;
   let oneTimeExpenseCents = 0;
   let budgetRelevantNetExpenseCents = 0;
+  let savingNetCents = 0;
+  let investmentNetCents = 0;
+  let debtRepaymentCents = 0;
+  let wealthBuildingCount = 0;
   let transferCount = 0;
   let pendingCardCount = 0;
   let needsReviewCount = 0;
@@ -118,7 +129,7 @@ export function computeMonthlySummary(params: {
     }
     if (tx.status !== "confirmed") continue;
 
-    // Exclude internal transfers from all income/expense/budget sums
+    // Exclude internal transfers from all income/expense/budget/wealth sums
     if (tx.type === "transfer") {
       transferCount++;
       continue;
@@ -146,6 +157,33 @@ export function computeMonthlySummary(params: {
 
     if (tx.type === "income") {
       incomeCents += tx.amountCents;
+      continue;
+    }
+
+    // Vermögensaufbau: zählt in Sparrate/Sparquote, NICHT als Ausgabe oder ins Budget
+    if (tx.type === "saving") {
+      savingNetCents += tx.amountCents;
+      wealthBuildingCount++;
+      continue;
+    }
+    if (tx.type === "saving_withdrawal") {
+      savingNetCents -= tx.amountCents;
+      wealthBuildingCount++;
+      continue;
+    }
+    if (tx.type === "investment") {
+      investmentNetCents += tx.amountCents;
+      wealthBuildingCount++;
+      continue;
+    }
+    if (tx.type === "investment_withdrawal") {
+      investmentNetCents -= tx.amountCents;
+      wealthBuildingCount++;
+      continue;
+    }
+    if (tx.type === "debt_repayment") {
+      debtRepaymentCents += tx.amountCents;
+      wealthBuildingCount++;
       continue;
     }
 
@@ -198,6 +236,12 @@ export function computeMonthlySummary(params: {
   const surplusCents = incomeCents - netExpenseCents;
   const budgetRemainingCents =
     budgetCents !== null ? budgetCents - budgetRelevantNetExpenseCents : null;
+  const wealthBuildingCents =
+    savingNetCents + investmentNetCents + debtRepaymentCents;
+  const savingsRatePct =
+    incomeCents > 0
+      ? Math.round((wealthBuildingCents / incomeCents) * 1000) / 10
+      : null;
 
   let cumulative = 0;
   const dailyExpenses: DailyExpensePoint[] = dailyNet.map((val, idx) => {
@@ -230,6 +274,12 @@ export function computeMonthlySummary(params: {
     budgetCents,
     budgetRelevantNetExpenseCents,
     budgetRemainingCents,
+    savingNetCents,
+    investmentNetCents,
+    debtRepaymentCents,
+    wealthBuildingCents,
+    savingsRatePct,
+    wealthBuildingCount,
     transferCount,
     pendingCardCount,
     needsReviewCount,

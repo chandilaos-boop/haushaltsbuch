@@ -1,4 +1,5 @@
 import { extractAllAmounts } from "@/lib/finance/money";
+import type { TransactionType } from "@/lib/finance/transaction-types";
 
 export type ProviderKind =
   | "n26"
@@ -28,7 +29,7 @@ export type ParsedOutcome =
       accountId: string;
       amountCents: number;
       currency: string;
-      type: "income" | "expense" | "refund" | "transfer";
+      type: TransactionType;
       txStatus: "confirmed" | "pending_card";
       merchant: string;
       categoryId: string;
@@ -101,65 +102,107 @@ export function providerToAccountId(provider: ProviderKind): string {
 export function suggestCategoryId(
   merchant: string,
   text: string,
-  type: "income" | "expense" | "refund" | "transfer"
+  type: TransactionType
 ): string {
   if (type === "transfer") return "cat_transfer";
+  if (type === "saving" || type === "saving_withdrawal") return "cat_sparen";
+  if (type === "investment" || type === "investment_withdrawal") {
+    return "cat_investitionen";
+  }
+  if (type === "debt_repayment") return "cat_schuldentilgung";
+
   const hay = `${merchant} ${text}`.toLowerCase();
 
   if (type === "income") {
-    if (/\b(gehalt|lohn|bezüge|landesamt|arbeitgeber|besoldung)\b/i.test(hay)) {
+    if (/\b(gehalt|lohn|bezüge|landesamt|lehrkräfte|arbeitgeber|besoldung)\b/i.test(hay)) {
       return "cat_gehalt";
+    }
+    if (/\b(nachhilfe|ruppel)\b/i.test(hay)) {
+      return "cat_nachhilfe";
     }
     return "cat_einnahmen_sonstige";
   }
 
+  // Vermögensaufbau-Erkennung (falls noch als expense übergeben)
+  if (/\b(kfw|studienkredit|studierendenwerk)\b/i.test(hay)) {
+    return "cat_schuldentilgung";
+  }
+  if (/\b(etf|sparplan|msci|ftse|depot|aktie|savings plan)\b/i.test(hay)) {
+    return "cat_investitionen";
+  }
+  if (/\b(immobilienkonto|notgroschen|tagesgeld|sparkonto)\b/i.test(hay)) {
+    return "cat_sparen";
+  }
+
+  // Fixkosten
+  if (/\b(miete|nebenkosten|strom|gas|stadtwerke|vattenfall|internet|rundfunk|gez)\b/i.test(hay)) {
+    return "cat_wohnen";
+  }
+  if (/\b(versicherung|haftpflicht|hausrat|krankenversicherung|debeka|moinsure|schutzbrief)\b/i.test(hay)) {
+    return "cat_versicherungen";
+  }
+  if (/\b(wellhub|fit\+fun|hochschulsport|freenet|telekom|vodafone|o2|fraenk|congstar|handy|domain|strato)\b/i.test(hay)) {
+    return "cat_vertraege";
+  }
+  if (/\b(spotify|netflix|apple\.com\/bill|icloud|openai|chatgpt|claude|anthropic|cursor|wispr|netlify|disney|prime|youtube|audible|1password|todoist|strava|posteo|hphv|classroomscreen)\b/i.test(hay)) {
+    return "cat_abos";
+  }
+
+  // Variable Ausgaben
   if (
-    /\b(rewe|edeka|aldi|lidl|penny|netto|kaufland|dm|rossmann|alnatura|denn'?s|bäcker|backwerk|tegut|hit)\b/i.test(
+    /\b(rewe|edeka|aldi|lidl|penny|netto|kaufland|alnatura|denn'?s|bäcker|backwerk|brotgarten|tegut|hit|selam|nah-kauf|bizim)\b/i.test(
       hay
     )
   ) {
     return "cat_lebensmittel";
   }
   if (
-    /\b(miete|strom|gas|stadtwerke|vattenfall|versicherung|haftpflicht|krankenversicherung|rundfunk|gez)\b/i.test(
+    /\b(restaurant|caf[eé]|starbucks|mcdonald|burger|pizza|domino|döner|lieferando|wolt|uber\s*eats|bar|bistro|essen|gaststätte|kiosk|eisdiele)\b/i.test(
       hay
     )
   ) {
-    return "cat_wohnen";
+    return "cat_auswaerts";
+  }
+  if (/\b(dm|rossmann|ikea|action|tedi|toom|bauhaus|mcpaper|wahl\s+gmbh|drogerie)\b/i.test(hay)) {
+    return "cat_haushalt_hygiene";
+  }
+  if (/\b(mediamarkt|saturn|apple\.com\/de|asgoodasnew|mms\s+e-commerce)\b/i.test(hay)) {
+    return "cat_technik";
+  }
+  if (/\b(c&a|h&m|zalando|groundies|be\s+lenka|gusti\s+leder|kleidung)\b/i.test(hay)) {
+    return "cat_kleidung";
+  }
+  if (/\b(airbnb|booking|hotel|flug|lufthansa|ryanair|hürzeler|urlaub|reise)\b/i.test(hay)) {
+    return "cat_urlaub_reisen";
   }
   if (
-    /\b(restaurant|caf[eé]|starbucks|mcdonald|burger|pizza|döner|lieferando|wolt|uber\s*eats|bar|bistro|essen)\b/i.test(
+    /\b(fitness|mcfit|fitx|urban\s*sports|gym|decathlon|sport|rose\s+bikes|sauna|auebad|all4sports|all4running|fahrrad)\b/i.test(
       hay
     )
   ) {
-    return "cat_restaurant";
+    return "cat_sport";
+  }
+  if (/\b(kino|eventim|huskies|steam|ticket|club|eintritt)\b/i.test(hay)) {
+    return "cat_unterhaltung";
+  }
+  if (/\b(geschenk|blumen)\b/i.test(hay)) {
+    return "cat_geschenke";
   }
   if (
-    /\b(db\s*bahn|deutsche\s*bahn|bvg|hvv|mvg|uber|bolt|shell|aral|total|esso|tankstelle|parkhaus|flixbus|tier|lime)\b/i.test(
+    /\b(db\s*bahn|deutsche\s*bahn|bvg|hvv|mvg|uber|bolt|shell|aral|total|esso|q1|tankstelle|parkhaus|flixbus|tier|lime|taxi)\b/i.test(
       hay
     )
   ) {
     return "cat_mobilitaet";
   }
-  if (
-    /\b(apotheke|arzt|zahnarzt|fitness|mcfit|fitx|urban\s*sports|gym|decathlon|sport)\b/i.test(
-      hay
-    )
-  ) {
-    return "cat_gesundheit";
+  if (/\b(apotheke|arzt|zahnarzt|medizin|rezept|praxis)\b/i.test(hay)) {
+    return "cat_medizinisches";
   }
-  if (
-    /\b(telekom|vodafone|o2|fraenk|congstar|spotify|netflix|apple\.com|icloud|openai|claude|anthropic|disney|prime)\b/i.test(
-      hay
-    )
-  ) {
-    return "cat_abos";
+  if (/\b(werbungskosten|schulbuch|unterrichtsmaterial)\b/i.test(hay)) {
+    return "cat_werbungskosten";
   }
-  if (/\b(etf|sparplan|msci|depot|aktie|tagesgeld)\b/i.test(hay)) {
-    return "cat_sparen";
-  }
-  if (/\b(amazon|ikea|zalando|mediamarkt|saturn|kino|eventim|steam|thalia)\b/i.test(hay)) {
-    return "cat_freizeit";
+  if (/\b(thalia|buchhandlung|udemy|kurs|bildung|hörbuch)\b/i.test(hay)) {
+    return "cat_bildung";
   }
 
   return "cat_sonstiges";

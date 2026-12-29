@@ -77,6 +77,9 @@ export async function generateExcelExportBuffer(params: {
   // Helper to aggregate EUR cents by (categoryId -> 12 months array)
   const incomeByCat = new Map<string, number[]>();
   const expenseByCat = new Map<string, number[]>();
+  const savingMonths = new Array<number>(12).fill(0);
+  const investmentMonths = new Array<number>(12).fill(0);
+  const debtMonths = new Array<number>(12).fill(0);
   const transferMonths = new Array<number>(12).fill(0);
 
   for (const tx of yearTxs) {
@@ -86,6 +89,26 @@ export async function generateExcelExportBuffer(params: {
 
     if (tx.type === "transfer") {
       transferMonths[mIdx] += tx.amountCents;
+      continue;
+    }
+    if (tx.type === "saving") {
+      savingMonths[mIdx] += tx.amountCents;
+      continue;
+    }
+    if (tx.type === "saving_withdrawal") {
+      savingMonths[mIdx] -= tx.amountCents;
+      continue;
+    }
+    if (tx.type === "investment") {
+      investmentMonths[mIdx] += tx.amountCents;
+      continue;
+    }
+    if (tx.type === "investment_withdrawal") {
+      investmentMonths[mIdx] -= tx.amountCents;
+      continue;
+    }
+    if (tx.type === "debt_repayment") {
+      debtMonths[mIdx] += tx.amountCents;
       continue;
     }
 
@@ -279,6 +302,34 @@ export async function generateExcelExportBuffer(params: {
   // Interne Transfers (informativ, nicht in Ausgaben)
   addCategoryRow("Interne Transfers (nicht in Summe)", transferMonths);
 
+  matrix.addRow([]);
+
+  // --- Vermögensaufbau (Sparrate & Sparquote) ---
+  addSectionTitle("VERMÖGENSAUFBAU (nicht in Ausgaben)");
+  const savingRowNum = addCategoryRow("Sparen (netto)", savingMonths);
+  const investmentRowNum = addCategoryRow("Investitionen (netto)", investmentMonths);
+  const debtRowNum = addCategoryRow("Schuldentilgung", debtMonths);
+
+  const wealthRow = matrix.addRow(["Sparrate gesamt"]);
+  const wealthRowNum = wealthRow.number;
+  wealthRow.font = { bold: true };
+  let totalWealthCents = 0;
+  for (let i = 0; i < 12; i++) {
+    const col = colLetters[i];
+    const w = savingMonths[i] + investmentMonths[i] + debtMonths[i];
+    totalWealthCents += w;
+    wealthRow.getCell(i + 2).value = {
+      formula: `${col}${savingRowNum}+${col}${investmentRowNum}+${col}${debtRowNum}`,
+      result: centsToEur(w),
+    };
+    wealthRow.getCell(i + 2).numFmt = '#,##0.00 "€"';
+  }
+  wealthRow.getCell(14).value = {
+    formula: `SUM(B${wealthRowNum}:M${wealthRowNum})`,
+    result: centsToEur(totalWealthCents),
+  };
+  wealthRow.getCell(14).numFmt = '#,##0.00 "€"';
+
   // =========================================================================
   // Blatt 2: Einzelbuchungen (gefiltert nach Monat oder ganzes Jahr)
   // =========================================================================
@@ -315,12 +366,22 @@ export async function generateExcelExportBuffer(params: {
     income: "Einnahme",
     expense: "Ausgabe",
     refund: "Erstattung",
+    saving: "Sparen",
+    saving_withdrawal: "Spar-Entnahme",
+    investment: "Investition",
+    investment_withdrawal: "Depot-Entnahme",
+    debt_repayment: "Schuldentilgung",
     transfer: "Transfer",
   };
 
   for (const tx of detailTxs) {
     const signedCents =
-      tx.type === "expense" ? -tx.amountCents : tx.amountCents;
+      tx.type === "expense" ||
+      tx.type === "saving" ||
+      tx.type === "investment" ||
+      tx.type === "debt_repayment"
+        ? -tx.amountCents
+        : tx.amountCents;
     const row = details.addRow({
       date: formatBerlinDateTime(tx.occurredAt),
       month: getBerlinMonthKey(tx.occurredAt),

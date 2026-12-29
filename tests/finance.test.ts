@@ -166,4 +166,92 @@ describe("Monatsberechnung & Abnahmekriterium", () => {
       },
     ]);
   });
+
+  it("trennt Sparen, Investitionen und Schuldentilgung von Ausgaben und berechnet Sparrate/Sparquote", () => {
+    const summary = computeMonthlySummary({
+      month: "2026-12",
+      budgetCents: 200000,
+      categories,
+      transactions: [
+        {
+          id: "inc1",
+          occurredAt: berlinWallTimeToUtc(2026, 12, 1, 8, 0),
+          amountCents: 400000,
+          currency: "EUR",
+          type: "income",
+          categoryId: "cat_gehalt",
+          status: "confirmed",
+        },
+        {
+          id: "exp1",
+          occurredAt: berlinWallTimeToUtc(2026, 12, 2, 10, 0),
+          amountCents: 100000,
+          currency: "EUR",
+          type: "expense",
+          categoryId: "cat_wohnen",
+          status: "confirmed",
+          isRecurring: true,
+        },
+        {
+          id: "sav1",
+          occurredAt: berlinWallTimeToUtc(2026, 12, 3, 10, 0),
+          amountCents: 50000,
+          currency: "EUR",
+          type: "saving",
+          categoryId: "cat_sparen",
+          status: "confirmed",
+        },
+        {
+          id: "sav2",
+          occurredAt: berlinWallTimeToUtc(2026, 12, 15, 10, 0),
+          amountCents: 10000,
+          currency: "EUR",
+          type: "saving_withdrawal",
+          categoryId: "cat_sparen",
+          status: "confirmed",
+        },
+        {
+          id: "inv1",
+          occurredAt: berlinWallTimeToUtc(2026, 12, 4, 10, 0),
+          amountCents: 20000,
+          currency: "EUR",
+          type: "investment",
+          categoryId: "cat_investitionen",
+          status: "confirmed",
+        },
+        {
+          id: "debt1",
+          occurredAt: berlinWallTimeToUtc(2026, 12, 5, 10, 0),
+          amountCents: 40000,
+          currency: "EUR",
+          type: "debt_repayment",
+          categoryId: "cat_schuldentilgung",
+          status: "confirmed",
+        },
+        {
+          id: "tr1",
+          occurredAt: berlinWallTimeToUtc(2026, 12, 6, 10, 0),
+          amountCents: 30000,
+          currency: "EUR",
+          type: "transfer",
+          categoryId: "cat_transfer",
+          status: "confirmed",
+        },
+      ],
+    });
+
+    // Vermögensaufbau zählt NICHT als Ausgabe oder ins Budget
+    expect(summary.netExpenseCents).toBe(100000);
+    expect(summary.budgetRelevantNetExpenseCents).toBe(100000);
+    expect(summary.budgetRemainingCents).toBe(100000);
+    expect(summary.surplusCents).toBe(300000);
+
+    // Vermögensaufbau: Sparen (500 - 100) + Invest (200) + Schuldentilgung (400) = 1.000 EUR
+    expect(summary.savingNetCents).toBe(40000);
+    expect(summary.investmentNetCents).toBe(20000);
+    expect(summary.debtRepaymentCents).toBe(40000);
+    expect(summary.wealthBuildingCents).toBe(100000);
+    expect(summary.savingsRatePct).toBe(25);
+    expect(summary.transferCount).toBe(1);
+  });
 });

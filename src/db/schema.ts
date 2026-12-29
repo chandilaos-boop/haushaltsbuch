@@ -24,7 +24,7 @@ export const accounts = pgTable("accounts", {
 export const categories = pgTable("categories", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
-  kind: text("kind").notNull(), // expense | income | transfer
+  kind: text("kind").notNull(), // expense | income | saving | investment | debt_repayment | transfer
   color: text("color").notNull().default("#64748b"),
   isBudgetRelevant: boolean("is_budget_relevant").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
@@ -90,7 +90,7 @@ export const transactions = pgTable(
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
     amountCents: integer("amount_cents").notNull(), // always positive integer cents
     currency: text("currency").notNull().default("EUR"),
-    type: text("type").notNull(), // income | expense | refund | transfer
+    type: text("type").notNull(), // income | expense | refund | saving | saving_withdrawal | investment | investment_withdrawal | debt_repayment | transfer
     merchant: text("merchant").notNull(),
     note: text("note").notNull().default(""),
     categoryId: text("category_id").references(() => categories.id, {

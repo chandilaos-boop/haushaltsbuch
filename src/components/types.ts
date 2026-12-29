@@ -1,4 +1,5 @@
 import type { MonthlySummary } from "@/lib/finance/summary";
+import type { TransactionType } from "@/lib/finance/transaction-types";
 
 export interface CategoryDTO {
   id: string;
@@ -21,7 +22,7 @@ export interface TransactionDTO {
   occurredAt: string;
   amountCents: number;
   currency: string;
-  type: "income" | "expense" | "refund" | "transfer";
+  type: TransactionType;
   merchant: string;
   note: string;
   categoryId: string | null;
@@ -54,6 +55,10 @@ export interface YearlyMonthRow {
   recurringExpenseCents: number;
   oneTimeExpenseCents: number;
   surplusCents: number;
+  savingNetCents: number;
+  investmentNetCents: number;
+  debtRepaymentCents: number;
+  wealthBuildingCents: number;
   budgetCents: number | null;
   savingsRatePct: number | null;
 }
@@ -66,6 +71,10 @@ export interface YearlySummaryPayload {
     recurringExpenseCents: number;
     oneTimeExpenseCents: number;
     surplusCents: number;
+    savingNetCents: number;
+    investmentNetCents: number;
+    debtRepaymentCents: number;
+    wealthBuildingCents: number;
     savingsRatePct: number | null;
   };
   months: YearlyMonthRow[];

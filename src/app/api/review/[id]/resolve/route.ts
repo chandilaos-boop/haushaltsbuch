@@ -10,6 +10,7 @@ import {
 } from "@/db/schema";
 import { requireOwnerSession } from "@/lib/auth";
 import { parseBerlinDateTime } from "@/lib/finance/timezone";
+import { TRANSACTION_TYPE_VALUES } from "@/lib/finance/transaction-types";
 
 const resolveSchema = z.discriminatedUnion("action", [
   z.object({
@@ -20,7 +21,7 @@ const resolveSchema = z.discriminatedUnion("action", [
     occurredAt: z.string().optional(),
     amountCents: z.number().int().positive(),
     currency: z.string().min(3).max(5).default("EUR"),
-    type: z.enum(["income", "expense", "refund", "transfer"]),
+    type: z.enum(TRANSACTION_TYPE_VALUES),
     merchant: z.string().min(1).max(120),
     note: z.string().max(400).optional().default(""),
     categoryId: z.string().nullable().optional(),
