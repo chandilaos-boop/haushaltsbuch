@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: "/api/(.*)",
+        source: "/api/((?!merchant-logo).*)",
         headers: [
           {
             key: "Cache-Control",

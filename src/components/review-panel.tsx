@@ -8,6 +8,7 @@ import {
   defaultCategoryIdForType,
   type TransactionType,
 } from "@/lib/finance/transaction-types";
+import { MerchantAvatar } from "./merchant-avatar";
 import type {
   AccountDTO,
   CategoryDTO,
@@ -298,21 +299,32 @@ export function ReviewPanel({
                 Kartenreservierungen & offene Buchungen (
                 {pendingTransactions.length})
               </h3>
-              {pendingTransactions.map((tx) => (
+              {pendingTransactions.map((tx) => {
+                const cat = categories.find((c) => c.id === tx.categoryId);
+                return (
                 <div
                   key={tx.id}
                   className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
-                  <div>
-                    <p className="text-sm font-medium">{tx.merchant}</p>
-                    <p className="text-xs text-[var(--text-muted)] tabular-nums">
-                      {formatBerlinDateTime(tx.occurredAt)} ·{" "}
-                      {tx.status === "pending_card"
-                        ? "Kartenreservierung (noch nicht in Summe)"
-                        : "Prüfung offen"}
-                    </p>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <MerchantAvatar
+                      merchant={tx.merchant}
+                      type={tx.type}
+                      categoryId={tx.categoryId}
+                      categoryColor={cat?.color}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{tx.merchant}</p>
+                      <p className="text-xs text-[var(--text-muted)] tabular-nums">
+                        {formatBerlinDateTime(tx.occurredAt)} ·{" "}
+                        {tx.status === "pending_card"
+                          ? "Kartenreservierung (noch nicht in Summe)"
+                          : "Prüfung offen"}
+                      </p>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <span className="text-sm font-semibold tabular-nums mr-2">
                       {formatCents(tx.amountCents, tx.currency)}
                     </span>
@@ -332,7 +344,8 @@ export function ReviewPanel({
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </section>
           )}
         </>

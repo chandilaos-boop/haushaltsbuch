@@ -30,8 +30,11 @@ import {
 } from "@/lib/finance/transaction-types";
 import { formatRecurrenceLabel } from "@/lib/finance/merchant-rules";
 import {
+  formatBerlinDateGroupLabel,
   formatBerlinDateTime,
   formatBerlinMonthLabel,
+  formatBerlinTime,
+  getBerlinDateKey,
   getCurrentBerlinMonthKey,
 } from "@/lib/finance/timezone";
 import {
@@ -40,6 +43,7 @@ import {
   saveThemeOverrideForCurrentPeriod,
 } from "@/lib/theme";
 import { CategoryBreakdownList, DailySpendingChart } from "./charts";
+import { MerchantAvatar } from "./merchant-avatar";
 import { TransactionModal } from "./transaction-modal";
 import { ReviewPanel } from "./review-panel";
 import { SettingsPanel } from "./settings-panel";
@@ -841,158 +845,187 @@ export function HaushaltsbuchApp() {
                 </select>
               </div>
 
-              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
-                {transactions.length === 0 ? (
+              {transactions.length === 0 ? (
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
                   <p className="p-8 text-center text-sm text-[var(--text-muted)]">
                     Keine Buchungen für diese Auswahl gefunden.
                   </p>
-                ) : (
-                  transactions.map((tx) => {
-                    const cat = tx.categoryId
-                      ? categoryMap.get(tx.categoryId)
-                      : undefined;
-                    const acc = tx.accountId
-                      ? accountMap.get(tx.accountId)
-                      : undefined;
-                    const isPositive =
-                      tx.type === "income" ||
-                      tx.type === "refund" ||
-                      tx.type === "saving_withdrawal" ||
-                      tx.type === "investment_withdrawal";
-                    const isWealth = isWealthBuildingType(tx.type);
-                    const signedCents =
-                      tx.type === "expense" ||
-                      tx.type === "saving" ||
-                      tx.type === "investment" ||
-                      tx.type === "debt_repayment"
-                        ? -tx.amountCents
-                        : tx.amountCents;
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {(() => {
+                    const groups: Array<{
+                      dateKey: string;
+                      items: TransactionDTO[];
+                    }> = [];
+                    for (const tx of transactions) {
+                      const key = getBerlinDateKey(tx.occurredAt);
+                      const last = groups[groups.length - 1];
+                      if (last && last.dateKey === key) {
+                        last.items.push(tx);
+                      } else {
+                        groups.push({ dateKey: key, items: [tx] });
+                      }
+                    }
 
-                    return (
-                      <div
-                        key={tx.id}
-                        className="p-4 flex items-center justify-between gap-3 hover:bg-[var(--surface-muted)]/50 transition"
-                      >
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="h-2 w-2 rounded-full shrink-0"
-                              style={{
-                                backgroundColor: cat?.color ?? "#94a3b8",
-                              }}
-                            />
-                            <p className="text-sm font-medium truncate">
-                              {tx.merchant}
-                            </p>
-                            {tx.isDemo && (
-                              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">
-                                DEMO
-                              </span>
-                            )}
-                            {tx.isRecurring && (
-                              <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-teal-500/10 text-teal-700 dark:text-teal-300">
-                                <Repeat className="h-2.5 w-2.5" />
-                                {formatRecurrenceLabel(
-                                  tx.isRecurring,
-                                  tx.recurrenceIntervalValue,
-                                  tx.recurrenceIntervalUnit
-                                )}
-                              </span>
-                            )}
-                            {tx.type === "transfer" && (
-                              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-[var(--surface-muted)] text-[var(--text-muted)]">
-                                Transfer
-                              </span>
-                            )}
-                            {isWealth && (
-                              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-sky-500/10 text-sky-700 dark:text-sky-300">
-                                {TRANSACTION_TYPE_LABELS[tx.type]}
-                              </span>
-                            )}
-                            {tx.type === "refund" && (
-                              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-                                Erstattung
-                              </span>
-                            )}
-                            {tx.status === "pending_card" && (
-                              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300">
-                                Vorgemerkt
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-[var(--text-muted)] truncate tabular-nums">
-                            {formatBerlinDateTime(tx.occurredAt)} ·{" "}
-                            {cat?.name ?? "Unkategorisiert"} ·{" "}
-                            {acc?.name ?? "Konto"}
-                            {tx.note ? ` · ${tx.note}` : ""}
-                          </p>
-                        </div>
+                    return groups.map((group) => (
+                      <section key={group.dateKey} className="space-y-2">
+                        <h3 className="px-1 text-xs font-semibold tracking-tight text-[var(--text-muted)]">
+                          {formatBerlinDateGroupLabel(group.dateKey)}
+                        </h3>
+                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
+                          {group.items.map((tx) => {
+                            const cat = tx.categoryId
+                              ? categoryMap.get(tx.categoryId)
+                              : undefined;
+                            const acc = tx.accountId
+                              ? accountMap.get(tx.accountId)
+                              : undefined;
+                            const isPositive =
+                              tx.type === "income" ||
+                              tx.type === "refund" ||
+                              tx.type === "saving_withdrawal" ||
+                              tx.type === "investment_withdrawal";
+                            const isWealth = isWealthBuildingType(tx.type);
+                            const signedCents =
+                              tx.type === "expense" ||
+                              tx.type === "saving" ||
+                              tx.type === "investment" ||
+                              tx.type === "debt_repayment"
+                                ? -tx.amountCents
+                                : tx.amountCents;
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span
-                            className={`text-sm font-semibold tabular-nums ${
-                              tx.type === "transfer"
-                                ? "text-[var(--text-muted)]"
-                                : isWealth
-                                  ? "text-sky-700 dark:text-sky-300"
-                                  : isPositive
-                                    ? "text-emerald-700 dark:text-emerald-400"
-                                    : ""
-                            }`}
-                          >
-                            {tx.type === "transfer"
-                              ? formatCents(tx.amountCents, tx.currency)
-                              : formatCents(signedCents, tx.currency, {
-                                  showSign: true,
-                                })}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingTx(tx);
-                              setModalOpen(true);
-                            }}
-                            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
-                            aria-label="Bearbeiten"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          {confirmDeleteId === tx.id ? (
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                disabled={deletingId === tx.id}
-                                onClick={() => void handleDeleteTx(tx.id)}
-                                className="rounded-lg bg-red-600 px-2 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                            return (
+                              <div
+                                key={tx.id}
+                                className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[var(--surface-muted)]/50 transition"
                               >
-                                {deletingId === tx.id ? "…" : "Löschen"}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={deletingId === tx.id}
-                                onClick={() => setConfirmDeleteId(null)}
-                                className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
-                                aria-label="Abbrechen"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(tx.id)}
-                              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-red-600 hover:bg-[var(--surface-muted)]"
-                              aria-label="Löschen"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <MerchantAvatar
+                                    merchant={tx.merchant}
+                                    type={tx.type}
+                                    categoryId={tx.categoryId}
+                                    categoryColor={cat?.color}
+                                  />
+                                  <div className="min-w-0 space-y-0.5">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <p className="text-sm font-medium truncate">
+                                        {tx.merchant}
+                                      </p>
+                                      {tx.isDemo && (
+                                        <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">
+                                          DEMO
+                                        </span>
+                                      )}
+                                      {tx.isRecurring && (
+                                        <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-teal-500/10 text-teal-700 dark:text-teal-300">
+                                          <Repeat className="h-2.5 w-2.5" />
+                                          {formatRecurrenceLabel(
+                                            tx.isRecurring,
+                                            tx.recurrenceIntervalValue,
+                                            tx.recurrenceIntervalUnit
+                                          )}
+                                        </span>
+                                      )}
+                                      {tx.type === "transfer" && (
+                                        <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-[var(--surface-muted)] text-[var(--text-muted)]">
+                                          Transfer
+                                        </span>
+                                      )}
+                                      {isWealth && (
+                                        <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-sky-500/10 text-sky-700 dark:text-sky-300">
+                                          {TRANSACTION_TYPE_LABELS[tx.type]}
+                                        </span>
+                                      )}
+                                      {tx.type === "refund" && (
+                                        <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                                          Erstattung
+                                        </span>
+                                      )}
+                                      {tx.status === "pending_card" && (
+                                        <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                                          Vorgemerkt
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-xs text-[var(--text-muted)] truncate tabular-nums">
+                                      {cat?.name ?? "Unkategorisiert"} ·{" "}
+                                      {acc?.name ?? "Konto"} ·{" "}
+                                      {formatBerlinTime(tx.occurredAt)}
+                                      {tx.note ? ` · ${tx.note}` : ""}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <span
+                                    className={`text-sm font-semibold tabular-nums ${
+                                      tx.type === "transfer"
+                                        ? "text-[var(--text-muted)]"
+                                        : isWealth
+                                          ? "text-sky-700 dark:text-sky-300"
+                                          : isPositive
+                                            ? "text-emerald-700 dark:text-emerald-400"
+                                            : ""
+                                    }`}
+                                  >
+                                    {tx.type === "transfer"
+                                      ? formatCents(tx.amountCents, tx.currency)
+                                      : formatCents(signedCents, tx.currency, {
+                                          showSign: true,
+                                        })}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingTx(tx);
+                                      setModalOpen(true);
+                                    }}
+                                    className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
+                                    aria-label="Bearbeiten"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                  {confirmDeleteId === tx.id ? (
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        disabled={deletingId === tx.id}
+                                        onClick={() => void handleDeleteTx(tx.id)}
+                                        className="rounded-lg bg-red-600 px-2 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                                      >
+                                        {deletingId === tx.id ? "…" : "Löschen"}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={deletingId === tx.id}
+                                        onClick={() => setConfirmDeleteId(null)}
+                                        className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
+                                        aria-label="Abbrechen"
+                                      >
+                                        <X className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteId(tx.id)}
+                                      className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-red-600 hover:bg-[var(--surface-muted)]"
+                                      aria-label="Löschen"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+                      </section>
+                    ));
+                  })()}
+                </div>
+              )}
             </div>
           )}
 

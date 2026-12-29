@@ -179,6 +179,36 @@ export function formatBerlinDateTime(date: Date | string): string {
   }).format(d);
 }
 
+export function formatBerlinTime(date: Date | string): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  return new Intl.DateTimeFormat("de-DE", {
+    timeZone: APP_TIMEZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(d);
+}
+
+export function getBerlinDateKey(date: Date | string): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  const p = getBerlinParts(d);
+  return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+}
+
+export function formatBerlinDateGroupLabel(
+  dateKey: string,
+  now = new Date()
+): string {
+  const todayKey = getBerlinDateKey(now);
+  if (dateKey === todayKey) return "Heute";
+
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  if (dateKey === getBerlinDateKey(yesterday)) return "Gestern";
+
+  const [y, m, d] = dateKey.split("-");
+  if (!y || !m || !d) return dateKey;
+  return `${d}.${m}.${y}`;
+}
+
 export function formatBerlinMonthLabel(monthKey: string): string {
   const { startUtc } = getBerlinMonthRange(monthKey);
   return new Intl.DateTimeFormat("de-DE", {
