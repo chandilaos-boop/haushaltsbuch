@@ -72,6 +72,115 @@ export async function ingestEntries(
         continue;
       }
 
+      // Heal entries previously ingested with the GLUED_DATE_APP_RE bug
+      // (where ", HH:MM" was misparsed as sourceApp and receivedAt defaulted to 12:00).
+      // Updating the existing raw_notification + linked transaction in place prevents
+      // duplicates and keeps resolved review items resolved.
+      const legacyBrokenMatches = await db
+        .select({
+          id: rawNotifications.id,
+          sourceApp: rawNotifications.sourceApp,
+        })
+        .from(rawNotifications)
+        .where(
+          and(
+            eq(rawNotifications.rawText, entry.rawText),
+            eq(rawNotifications.occurrenceRank, entry.occurrenceRank)
+          )
+        );
+
+      const legacyBroken = legacyBrokenMatches.find((row) =>
+        /^,\s*\d{1,2}:\d{2}/.test(row.sourceApp)
+      );
+
+      if (legacyBroken) {
+        await db
+          .update(rawNotifications)
+          .set({
+            entryKey: entry.entryKey,
+            contentHash: entry.contentHash,
+            sourceApp: entry.sourceApp,
+            receivedAt: entry.receivedAt,
+          })
+          .where(eq(rawNotifications.id, legacyBroken.id));
+
+        const linkedSources = await db
+          .select({ transactionId: transactionSources.transactionId })
+          .from(transactionSources)
+          .where(
+            and(
+              eq(transactionSources.rawNotificationId, legacyBroken.id),
+              eq(transactionSources.relation, "primary")
+            )
+          )
+          .limit(1);
+
+        if (linkedSources.length > 0) {
+          const [linkedTx] = await db
+            .select()
+            .from(transactions)
+            .where(eq(transactions.id, linkedSources[0].transactionId))
+            .limit(1);
+
+          if (linkedTx) {
+            const overrides = new Set(linkedTx.manualOverrideFields ?? []);
+            // If a real-timestamp twin already exists (e.g. from iPhone webhook),
+            // remove the broken 12:00 duplicate instead of keeping two transactions.
+            const twinWindowStart = new Date(
+              entry.receivedAt.getTime() - TWO_MINUTES_MS
+            );
+            const twinWindowEnd = new Date(
+              entry.receivedAt.getTime() + TWO_MINUTES_MS
+            );
+            const twinCandidates = await db
+              .select()
+              .from(transactions)
+              .where(
+                and(
+                  eq(transactions.isDemo, false),
+                  eq(transactions.amountCents, linkedTx.amountCents),
+                  eq(transactions.currency, linkedTx.currency),
+                  eq(transactions.type, linkedTx.type),
+                  gte(transactions.occurredAt, twinWindowStart),
+                  lte(transactions.occurredAt, twinWindowEnd)
+                )
+              );
+
+            const realTwin = twinCandidates.find(
+              (tx) =>
+                tx.id !== linkedTx.id &&
+                tx.accountId === linkedTx.accountId &&
+                tx.merchant.trim().toLowerCase() ===
+                  linkedTx.merchant.trim().toLowerCase()
+            );
+
+            if (realTwin && !linkedTx.isManual && overrides.size === 0) {
+              await db
+                .insert(transactionSources)
+                .values({
+                  id: `src_${crypto.randomUUID()}`,
+                  transactionId: realTwin.id,
+                  rawNotificationId: legacyBroken.id,
+                  relation: "duplicate_provider",
+                })
+                .onConflictDoNothing();
+              await db
+                .delete(transactions)
+                .where(eq(transactions.id, linkedTx.id));
+            } else if (!overrides.has("occurredAt")) {
+              await db
+                .update(transactions)
+                .set({
+                  occurredAt: entry.receivedAt,
+                  updatedAt: new Date(),
+                })
+                .where(eq(transactions.id, linkedTx.id));
+            }
+          }
+        }
+        continue;
+      }
+
       newEntries++;
       const parsed = parseNotification({
         sourceApp: entry.sourceApp,
@@ -139,6 +248,19 @@ export async function ingestEntries(
           linkedTransactions++;
           continue;
         }
+
+        // PayPal transactions are tracked via PayPal notifications; always ignore
+        // bank-account debits from PayPal even if no matching PayPal entry exists yet.
+        await db
+          .update(rawNotifications)
+          .set({
+            parserStatus: "ignored",
+            parserReason:
+              "PayPal-Abbuchung auf Bankkonto ignoriert (wird über PayPal erfasst)",
+          })
+          .where(eq(rawNotifications.id, rawId));
+        ignoredEntries++;
+        continue;
       }
 
       // Reverse case: PayPal notification arrives after bank debit mentioning PayPal

@@ -27,9 +27,14 @@ export interface MarkdownReadResult {
 const BULLET_ENTRY_RE =
   /^[-*]\s+\*\*([^*]+)\*\*\s*\(([^)]*)\)\s*:\s*(.*)$/;
 
-// Splits a glued timestamp+app like "20.12.2026, 08:21N26" or "[20.12.2026, 08:21]N26"
+// Splits a glued timestamp+app like "20.12.2026, 08:21N26" or "[20.12.2026, 08:21]N26".
+// Trailing app name must start with a letter so ", 15:29" is never misparsed as an app name.
 const GLUED_DATE_APP_RE =
-  /^(?:\[([^\]]+)\]|(\d{1,2}\.\d{1,2}\.\d{4}(?:[,\s]+\d{1,2}:\d{2}(?::\d{2})?)?|\d{4}-\d{2}-\d{2}(?:[T\s]\d{1,2}:\d{2}(?::\d{2})?)?))\s*([^\s\]].*)$/;
+  /^(?:\[([^\]]+)\]|(\d{1,2}\.\d{1,2}\.\d{4}(?:[,\s]+\d{1,2}:\d{2}(?::\d{2})?)?|\d{4}-\d{2}-\d{2}(?:[T\s]\d{1,2}:\d{2}(?::\d{2})?)?))\s*([A-Za-zÄÖÜäöüß].*)$/;
+
+// When () is empty, some iOS Shortcut setups prepend the app name to the message body:
+// e.g. "- **28.12.2026, 12:48** (): Trade Republic 127,32 € bei IKEA ausgegeben."
+const LEADING_APP_RE = /^(Trade Republic|comdirect|PayPal|N26)\s+(.*)$/i;
 
 // Alternative bullet without bold: - 19.12.2026, 22:03 (N26): Text
 const PLAIN_BULLET_RE =
@@ -46,6 +51,14 @@ function sha256(value: string): string {
 function splitTitleAndBody(combined: string): { title: string; body: string } {
   const trimmed = combined.trim();
   if (!trimmed) return { title: "", body: "" };
+
+  // Handle "[Titel] | [Text]" when either side was empty in the iOS Shortcut
+  if (trimmed.startsWith("|")) {
+    return { title: "", body: trimmed.slice(1).trim() };
+  }
+  if (trimmed.endsWith("|")) {
+    return { title: trimmed.slice(0, -1).trim(), body: "" };
+  }
 
   // Support "Titel — Text", "Titel – Text", "Titel | Text", or first line = title if multiline
   const lines = trimmed.split("\n");
@@ -123,14 +136,21 @@ export function parseNotificationsMarkdown(
     if (bulletMatch) {
       let dateRaw = bulletMatch[1].trim();
       let sourceApp = bulletMatch[2].trim();
-      if (!sourceApp) {
+      let rest = bulletMatch[3];
+      if (!sourceApp && !parseBerlinDateTime(dateRaw)) {
         const glued = GLUED_DATE_APP_RE.exec(dateRaw);
         if (glued) {
           dateRaw = (glued[1] ?? glued[2]).trim();
           sourceApp = glued[3].trim();
         }
       }
-      const rest = bulletMatch[3];
+      if (!sourceApp && rest) {
+        const leadingApp = LEADING_APP_RE.exec(rest.trim());
+        if (leadingApp) {
+          sourceApp = leadingApp[1].trim();
+          rest = leadingApp[2].trim();
+        }
+      }
       blocks.push({
         lineNumber,
         format: "obsidian_bullet",

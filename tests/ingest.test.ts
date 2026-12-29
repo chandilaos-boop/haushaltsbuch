@@ -238,4 +238,144 @@ describe("End-to-End Import, Idempotenz, Deduplizierung & CSV (PostgreSQL/PGlite
       "primary",
     ]);
   });
+
+  it("dedupliziert iPhone-Webhook mit (App) und Obsidian-Zeile mit (): App ... ohne 12:00-Duplikate und heilt Alt-Einträge", async () => {
+    // 1. iPhone-Webhook mit (Trade Republic)
+    const webhookLine =
+      "- **28.12.2026, 12:48** (Trade Republic): 127,32 € bei IKEA ausgegeben.";
+    const run1 = await ingestMarkdownContent(db, { content: webhookLine });
+    expect(run1.createdTransactions).toBe(1);
+
+    // 2. Mac-Watcher mit leerem () und führendem App-Namen im Text
+    const obsidianLine =
+      "- **28.12.2026, 12:48** (): Trade Republic 127,32\u00A0€ bei IKEA ausgegeben.";
+    const run2 = await ingestMarkdownContent(db, { content: obsidianLine });
+    expect(run2.createdTransactions).toBe(0);
+    expect(run2.linkedTransactions).toBe(1);
+
+    const allTxs = await db.select().from(transactions);
+    expect(allTxs).toHaveLength(1);
+    expect(allTxs[0].occurredAt.toISOString()).toBe("2026-12-28T11:48:00.000Z");
+
+    // 3. Alt-Eintrag mit kaputtem sourceApp ", 13:30" und 12:00-Zeitstempel wird in-place geheilt
+    const legacyRawText =
+      "- **28.12.2026, 13:30** (): Trade Republic 7,60\u00A0€ bei Bauhaus ausgegeben.";
+    await db.insert(rawNotifications).values({
+      id: "raw_legacy_bauhaus",
+      entryKey: "legacy_broken_key_bauhaus",
+      contentHash: "legacy_hash",
+      occurrenceRank: 1,
+      sourceApp: ", 13:30",
+      receivedAt: new Date("2026-12-28T11:00:00.000Z"),
+      title: "",
+      rawText: legacyRawText,
+      parserStatus: "parsed",
+    });
+    await db.insert(transactions).values({
+      id: "tx_legacy_bauhaus",
+      occurredAt: new Date("2026-12-28T11:00:00.000Z"),
+      amountCents: 760,
+      currency: "EUR",
+      type: "expense",
+      merchant: "Bauhaus",
+      note: "",
+      categoryId: "cat_sonstiges",
+      accountId: "acc_trade_republic",
+      status: "confirmed",
+      isManual: false,
+      manualOverrideFields: [],
+      isRecurring: false,
+      isDemo: false,
+    });
+    await db.insert(transactionSources).values({
+      id: "src_legacy_bauhaus",
+      transactionId: "tx_legacy_bauhaus",
+      rawNotificationId: "raw_legacy_bauhaus",
+      relation: "primary",
+    });
+
+    const run3 = await ingestMarkdownContent(db, { content: legacyRawText });
+    expect(run3.createdTransactions).toBe(0);
+
+    const [healedTx] = await db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.id, "tx_legacy_bauhaus"));
+    expect(healedTx.occurredAt.toISOString()).toBe("2026-12-28T12:30:00.000Z");
+
+    const [healedRaw] = await db
+      .select()
+      .from(rawNotifications)
+      .where(eq(rawNotifications.id, "raw_legacy_bauhaus"));
+    expect(healedRaw.sourceApp).toBe("Trade Republic");
+
+    // 4. Wenn neben dem kaputten 12:00-Alt-Eintrag bereits der echte Webhook-Zwilling existiert
+    // (wie bei Ole Fahrig / Payment to Qick 25 VAT), wird das 12:00-Duplikat beim Heilen entfernt
+    const twinRawText =
+      "- **29.12.2026, 00:49** (): N26 Deine Zahlung über 1,75 € bei Payment to Qick 25 VAT war erfolgreich.";
+    await ingestMarkdownContent(db, {
+      content:
+        "- **29.12.2026, 00:49** (N26): Deine Zahlung über 1,75 € bei Payment to Qick 25 VAT war erfolgreich.",
+    });
+    await db.insert(rawNotifications).values({
+      id: "raw_legacy_qick",
+      entryKey: "legacy_broken_key_qick",
+      contentHash: "legacy_hash_qick",
+      occurrenceRank: 1,
+      sourceApp: ", 00:49",
+      receivedAt: new Date("2026-12-29T11:00:00.000Z"),
+      title: "",
+      rawText: twinRawText,
+      parserStatus: "parsed",
+    });
+    await db.insert(transactions).values({
+      id: "tx_legacy_qick_dup",
+      occurredAt: new Date("2026-12-29T11:00:00.000Z"),
+      amountCents: 175,
+      currency: "EUR",
+      type: "expense",
+      merchant: "Payment to Qick 25 VAT",
+      note: "",
+      categoryId: "cat_sonstiges",
+      accountId: "acc_n26",
+      status: "confirmed",
+      isManual: false,
+      manualOverrideFields: [],
+      isRecurring: false,
+      isDemo: false,
+    });
+    await db.insert(transactionSources).values({
+      id: "src_legacy_qick",
+      transactionId: "tx_legacy_qick_dup",
+      rawNotificationId: "raw_legacy_qick",
+      relation: "primary",
+    });
+
+    await ingestMarkdownContent(db, { content: twinRawText });
+    const qickTxs = (await db.select().from(transactions)).filter(
+      (t) => t.merchant === "Payment to Qick 25 VAT"
+    );
+    expect(qickTxs).toHaveLength(1);
+    expect(qickTxs[0].occurredAt.toISOString()).toBe("2026-12-28T23:49:00.000Z");
+  });
+
+  it("ignoriert PayPal-Abbuchungen auf Bankkonten auch ohne vorherige PayPal-Mitteilung", async () => {
+    const content = [
+      "- **28.12.2026, 12:08** (N26): Dein Konto wird am 29 Dez. 2026 mit 5,00 € belastet für die Zahlung an PayPal Europe S.a.r.l. et Cie S.C.A.",
+      "- **29.12.2026, 08:15** (N26): Eine Lastschrift über 5,00 € an PayPal Europe S.a.r.l. et Cie S.C.A. wurde von deinem Konto eingezogen.",
+      "- **28.12.2026, 15:29** (PayPal): Sie haben 5,00 € EUR an Manuel Drath gesendet",
+    ].join("\n");
+
+    const res = await ingestMarkdownContent(db, { content });
+    expect(res.createdTransactions).toBe(1);
+    expect(res.ignoredEntries).toBe(2);
+
+    const allTxs = await db.select().from(transactions);
+    expect(allTxs).toHaveLength(1);
+    expect(allTxs[0]).toMatchObject({
+      accountId: "acc_paypal",
+      amountCents: 500,
+      merchant: "Manuel Drath",
+    });
+  });
 });

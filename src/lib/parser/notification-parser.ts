@@ -62,10 +62,10 @@ const REFUND_RE =
   /\b(erstattung|rückerstattung|rückzahlung|rückbuchung|refund|zurückerstattet|gutschrift\s+von\s+paypal)\b/i;
 
 const INCOME_RE =
-  /\b(gehalt|lohn|bezüge|eingang|eingegangen|geld\s+erhalten|du\s+hast\s+.*\s+erhalten|überweisung\s+erhalten|zahlung\s+erhalten|dividende|zinsen|gutschrift|auszahlung\s+erhalten|received)\b/i;
+  /\b(gehalt|lohn|bezüge|eingang|eingegangen|geld\s+erhalten|du\s+hast(?:\s+.*)?\s+erhalten|überweisung\s+erhalten|zahlung\s+erhalten|dividende|zinsen|gutschrift|auszahlung\s+erhalten|received)\b/i;
 
 const EXPENSE_RE =
-  /\b(bezahlt|ausgegeben|kartenzahlung|deine\s+zahlung|zahlung\s+über|zahlung\s+an|zahlung\s+bei|abbuchung|lastschrift|abgebucht|gesendet|überwiesen|ausgabe|kauf|einkauf|belastung|abhebung|bargeld|angefragt|sent|paid|spent)\b/i;
+  /\b(bezahlt|ausgegeben|kartenzahlung|kartenverfügung|deine\s+zahlung|zahlung\s+über|zahlung\s+an|zahlung\s+bei|zahlung\s+war\s+erfolgreich|abbuchung|lastschrift|abgebucht|gesendet|überwiesen|ausgabe|kauf|einkauf|belastung|abhebung|bargeld|angefragt|sent|paid|spent)\b/i;
 
 const INTERNAL_TRANSFER_RE =
   /\b(umbuchung|übertrag|eigene[sn]?\s+konto|tagesgeld|verrechnungskonto|einzahlung\s+auf\s+trade\s+republic|auszahlung\s+von\s+trade\s+republic|paypal[-\s]?aufladung|guthaben\s+aufgeladen|sparplan\s+ausgeführt|space\s+verschoben)\b/i;
@@ -178,8 +178,6 @@ function extractMerchant(
   title: string,
   body: string
 ): string {
-  const combined = `${title} ${body}`.trim();
-
   // Common German phrasing: "... bei <Merchant>", "... an <Merchant>", "... von <Merchant>"
   const patterns = [
     /\b(?:bei|at)\s+([A-Za-zÄÖÜäöüß0-9&*.'\/\- ]{2,50}?)(?:\s+(?:war|wurde|ist|bezahlt|ausgegeben|abgebucht|vorgemerkt|reserviert|mit|am|für)\b|[.,;!?](?:\s|$)|$)/i,
@@ -187,12 +185,21 @@ function extractMerchant(
     /\b(?:von|from)\s+([A-Za-zÄÖÜäöüß0-9&*.'\/\- ]{2,50}?)(?:\s+(?:war|wurde|ist|erhalten|eingegangen|erstattet|zurückerhalten)\b|[.,;!?](?:\s|$)|$)/i,
   ];
 
-  for (const re of patterns) {
-    const m = re.exec(combined);
-    if (m?.[1]) {
-      const candidate = cleanMerchant(m[1]);
-      if (candidate.length >= 2 && !/^(deinem|ihrem|dein|ihr|der|die|das)\b/i.test(candidate)) {
-        return candidate;
+  // Check title and body individually first so a title like "Ihr Einkauf bei Google"
+  // doesn't bleed into the first word of the body.
+  const searchSegments = [title.trim(), body.trim()].filter(Boolean);
+  if (searchSegments.length === 2) {
+    searchSegments.push(`${title.trim()} ${body.trim()}`);
+  }
+
+  for (const segment of searchSegments) {
+    for (const re of patterns) {
+      const m = re.exec(segment);
+      if (m?.[1]) {
+        const candidate = cleanMerchant(m[1]);
+        if (candidate.length >= 2 && !/^(deinem|ihrem|dein|ihr|der|die|das)\b/i.test(candidate)) {
+          return candidate;
+        }
       }
     }
   }
@@ -210,11 +217,28 @@ function extractMerchant(
   }
 
   // Provider-specific fallbacks
-  if (title && !/^(n26|comdirect|trade republic|paypal|kartenzahlung|zahlung|benachrichtigung)$/i.test(title.trim())) {
-    const cleanedTitle = cleanMerchant(
-      title.replace(/[+-]?\s*\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?\s*(?:€|\$|£|EUR|USD|GBP|CHF)/gi, "")
+  const cleanedTitle = title
+    ? cleanMerchant(
+        title.replace(
+          /[+-]?\s*\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?\s*(?:€|\$|£|EURO|EUR|USD|GBP|CHF)(?:\s*(?:€|\$|£|EURO|EUR|USD|GBP|CHF))?/gi,
+          ""
+        )
+      )
+    : "";
+
+  const isGenericStatusTitle =
+    /^(n26|comdirect|trade republic|paypal|kartenzahlung|zahlung|benachrichtigung|du hast(?: geld)? erhalten|sie haben(?: geld)? erhalten|geld erhalten|zahlung erhalten|zahlung gesendet)$/i.test(
+      cleanedTitle
     );
-    if (cleanedTitle.length >= 2) return cleanedTitle;
+
+  // PayPal "Du hast erhalten 36,36 € EUR | Hiltrud Pfleging: \"Ikea\"" -> merchant/sender is in body
+  if (isGenericStatusTitle && body.trim()) {
+    const cleanedBodyCandidate = cleanMerchant(body);
+    if (cleanedBodyCandidate.length >= 2) return cleanedBodyCandidate;
+  }
+
+  if (cleanedTitle.length >= 2 && !isGenericStatusTitle) {
+    return cleanedTitle;
   }
 
   if (provider !== "other") {
@@ -231,8 +255,24 @@ function stripBulletPrefix(rawText: string): string {
     .trim();
 }
 
+function stripTitleFromBody(title: string, body: string): string {
+  const trimmedTitle = title.trim();
+  const trimmedBody = body.trim();
+  if (!trimmedTitle || !trimmedBody) return trimmedBody;
+
+  if (trimmedBody.startsWith(trimmedTitle)) {
+    const rest = trimmedBody.slice(trimmedTitle.length);
+    const cleanedRest = rest.replace(/^\s*(?:\||—|–|-|\n)\s*/, "").trim();
+    if (rest === "" || cleanedRest !== rest.trim()) {
+      return cleanedRest;
+    }
+  }
+  return trimmedBody;
+}
+
 export function parseNotification(input: NotificationParseInput): ParsedOutcome {
-  const cleanedBody = stripBulletPrefix(input.rawText);
+  const strippedRaw = stripBulletPrefix(input.rawText);
+  const cleanedBody = stripTitleFromBody(input.title, strippedRaw);
   const combined = `${input.title} ${cleanedBody}`.trim();
   const provider = detectProvider(input.sourceApp, input.rawText);
   const accountId = providerToAccountId(provider);

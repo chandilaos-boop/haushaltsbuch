@@ -8,6 +8,7 @@ export interface ParsedMoney {
 const CURRENCY_SYMBOL_MAP: Record<string, string> = {
   "€": "EUR",
   EUR: "EUR",
+  EURO: "EUR",
   $: "USD",
   USD: "USD",
   "£": "GBP",
@@ -70,10 +71,10 @@ export function parseNumberStringToCents(numStr: string): number | null {
 }
 
 const AMOUNT_AFTER_CURRENCY_RE =
-  /([+-])?\s*(€|\$|£|EUR|USD|GBP|CHF|PLN|CZK|SEK|DKK|NOK|JPY)\s*([+-])?\s*(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?![\d.,])/gi;
+  /([+-])?\s*(€|\$|£|EURO|EUR|USD|GBP|CHF|PLN|CZK|SEK|DKK|NOK|JPY)\s*([+-])?\s*(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?![\d.,])/gi;
 
 const AMOUNT_BEFORE_CURRENCY_RE =
-  /([+-])?\s*(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(€|\$|£|EUR|USD|GBP|CHF|PLN|CZK|SEK|DKK|NOK|JPY)\b/gi;
+  /([+-])?\s*(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(€|\$|£|EURO|EUR|USD|GBP|CHF|PLN|CZK|SEK|DKK|NOK|JPY)\b/gi;
 
 // Special handling for symbol currencies directly after numbers (€, $, £ are non-word chars so \b fails)
 const AMOUNT_BEFORE_SYMBOL_RE =

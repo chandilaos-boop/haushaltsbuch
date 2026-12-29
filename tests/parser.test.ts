@@ -201,4 +201,131 @@ describe("Markdown-Reader & Provider-Parser", () => {
       expect(parseNotification(entry).status).toBe("ignored");
     }
   });
+
+  it("erkennt PayPal-Mitteilungen mit Titel | Text (Geldeingang und Einkauf) sowie leeren Titel", () => {
+    const sample = [
+      "- **25.12.2026, 11:41** (PayPal): Du hast erhalten 15,00 € EUR | von Julian Pfleging",
+      "- **23.12.2026, 17:23** (PayPal): Ihr Einkauf bei Google | Ihre €14,99 EUR-Zahlung war erfolgreich. Gute Neuigkeiten! Für diesen Einkauf stehen noch 7 Punkte aus.",
+      "- **23.12.2026, 16:12** (PayPal): Ihr Einkauf bei Google Paym... | Ihre €5,49 EUR-Zahlung war erfolgreich.",
+      "- **24.12.2026, 12:40** (Trade Republic):  | 8,83 € bei EDEKA ausgegeben.",
+    ].join("\n");
+
+    const read = parseNotificationsMarkdown(sample);
+    expect(read.entries).toHaveLength(4);
+
+    const p0 = parseNotification(read.entries[0]);
+    expect(p0).toMatchObject({
+      status: "parsed",
+      provider: "paypal",
+      accountId: "acc_paypal",
+      amountCents: 1500,
+      currency: "EUR",
+      type: "income",
+      txStatus: "confirmed",
+      merchant: "Julian Pfleging",
+    });
+
+    const p1 = parseNotification(read.entries[1]);
+    expect(p1).toMatchObject({
+      status: "parsed",
+      provider: "paypal",
+      accountId: "acc_paypal",
+      amountCents: 1499,
+      currency: "EUR",
+      type: "expense",
+      txStatus: "confirmed",
+      merchant: "Google",
+    });
+
+    const p2 = parseNotification(read.entries[2]);
+    expect(p2).toMatchObject({
+      status: "parsed",
+      provider: "paypal",
+      accountId: "acc_paypal",
+      amountCents: 549,
+      currency: "EUR",
+      type: "expense",
+      txStatus: "confirmed",
+      merchant: "Google Paym",
+    });
+
+    const p3 = parseNotification(read.entries[3]);
+    expect(p3).toMatchObject({
+      status: "parsed",
+      provider: "trade_republic",
+      amountCents: 883,
+      currency: "EUR",
+      type: "expense",
+      merchant: "EDEKA",
+      categoryId: "cat_lebensmittel",
+    });
+  });
+
+  it("zerlegt leere Klammern () mit Uhrzeit korrekt (kein Backtracking auf ', 15:29' / 12:00) und erkennt führende App-Namen + Euro", () => {
+    const sample = [
+      '- **28.12.2026, 12:48** (): Trade Republic 127,32 € bei IKEA ausgegeben.',
+      '- **27.12.2026, 21:09** (): N26 Deine Zahlung über 98,99 € bei APPLE.COM/BILL war erfolgreich.',
+      '- **28.12.2026, 15:29** (): PayPal Hiltrud Pfleging: "Ikea"',
+      '- **28.12.2026, 15:29** (PayPal): Du hast erhalten 36,36 € EUR | Hiltrud Pfleging: "Ikea"',
+      '- **26.12.2026, 21:40** (): comdirect Ihre Kartenverfügung über 22,00 Euro war erfolgreich.',
+      '- **26.12.2026, 22:18** (): comdirect Sie haben eine Gutschrift über 100,00 Euro.',
+    ].join("\n");
+
+    const read = parseNotificationsMarkdown(sample);
+    expect(read.entries).toHaveLength(6);
+
+    // Uhrzeiten dürfen nicht auf 12:00 zurückfallen und sourceApp darf nie ", HH:MM" sein
+    expect(read.entries[0].sourceApp).toBe("Trade Republic");
+    expect(read.entries[0].receivedAt.toISOString()).toBe("2026-12-28T11:48:00.000Z");
+    expect(parseNotification(read.entries[0])).toMatchObject({
+      status: "parsed",
+      provider: "trade_republic",
+      amountCents: 12732,
+      merchant: "IKEA",
+    });
+
+    expect(read.entries[1].sourceApp).toBe("N26");
+    expect(read.entries[1].receivedAt.toISOString()).toBe("2026-12-27T20:09:00.000Z");
+    expect(parseNotification(read.entries[1])).toMatchObject({
+      status: "parsed",
+      provider: "n26",
+      amountCents: 9899,
+      merchant: "APPLE.COM/BILL",
+    });
+
+    expect(read.entries[2].sourceApp).toBe("PayPal");
+    expect(read.entries[2].receivedAt.toISOString()).toBe("2026-12-28T14:29:00.000Z");
+    expect(parseNotification(read.entries[2])).toMatchObject({
+      status: "needs_review",
+      provider: "paypal",
+    });
+
+    expect(read.entries[3].sourceApp).toBe("PayPal");
+    expect(parseNotification(read.entries[3])).toMatchObject({
+      status: "parsed",
+      provider: "paypal",
+      amountCents: 3636,
+      currency: "EUR",
+      type: "income",
+      merchant: 'Hiltrud Pfleging: "Ikea"',
+    });
+
+    expect(read.entries[4].sourceApp).toBe("comdirect");
+    expect(parseNotification(read.entries[4])).toMatchObject({
+      status: "parsed",
+      provider: "comdirect",
+      amountCents: 2200,
+      currency: "EUR",
+      type: "expense",
+    });
+
+    expect(read.entries[5].sourceApp).toBe("comdirect");
+    expect(parseNotification(read.entries[5])).toMatchObject({
+      status: "parsed",
+      provider: "comdirect",
+      amountCents: 10000,
+      currency: "EUR",
+      type: "income",
+    });
+  });
 });

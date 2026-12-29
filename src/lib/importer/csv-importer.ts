@@ -964,6 +964,19 @@ async function persistStatementRows(
         linkedRows++;
         continue;
       }
+
+      // PayPal transactions are tracked via PayPal notifications/CSV; always ignore
+      // bank-account debits from PayPal to avoid duplicates.
+      await db
+        .update(rawNotifications)
+        .set({
+          parserStatus: "ignored",
+          parserReason:
+            "PayPal-Abbuchung auf Bankkonto ignoriert (wird über PayPal erfasst)",
+        })
+        .where(eq(rawNotifications.id, rawId));
+      skippedIgnored++;
+      continue;
     }
 
     // Reverse case: PayPal statement imported after bank debit mentioning PayPal
