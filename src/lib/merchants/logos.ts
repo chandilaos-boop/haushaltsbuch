@@ -308,7 +308,17 @@ const BRAND_RULES: BrandRule[] = [
     ],
     bgColor: "#ffffff",
   },
-  { brand: "KfW", customIcon: "kfw", patterns: ["kfw", "kfw studienkredit"], bgColor: "#ffffff" },
+  {
+    brand: "KfW",
+    customIcon: "kfw",
+    patterns: [
+      "kfw",
+      "kfw studienkredit",
+      "kreditanstalt fuer wiederaufbau",
+      "kreditanstalt für wiederaufbau",
+    ],
+    bgColor: "#ffffff",
+  },
   { brand: "Studierendenwerk Kassel", customIcon: "studierendenwerk-kassel", patterns: ["studierendenwerk", "studierendenwerk kassel", "studierendenwerk darlehen"], bgColor: "#ffffff" },
   { brand: "Stadt Kassel", customIcon: "stadt-kassel", patterns: ["stadtbibliothek", "stadt kassel"], bgColor: "#ffffff" },
   { brand: "Universität Kassel", domain: "uni-kassel.de", patterns: ["universität kassel", "universitaet kassel", "uni kassel", "uni-kassel", "hochschulsport"] },

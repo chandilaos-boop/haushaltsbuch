@@ -14,7 +14,7 @@ export interface DefaultMerchantRuleSeed {
   defaultAmountCents?: number;
 }
 
-export const DEFAULT_RULES_VERSION = 3;
+export const DEFAULT_RULES_VERSION = 4;
 
 export const FIXED_COST_CATEGORY_IDS = [
   "cat_wohnen",
@@ -439,6 +439,26 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
     defaultAmountCents: 33986,
   },
   {
+    matchPattern: "kreditanstalt fuer wiederaufbau",
+    normalizedMerchant: "KfW Studienkredit",
+    categoryId: "cat_schuldentilgung",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "months",
+    preferredType: "debt_repayment",
+    defaultAmountCents: 33986,
+  },
+  {
+    matchPattern: "kreditanstalt für wiederaufbau",
+    normalizedMerchant: "KfW Studienkredit",
+    categoryId: "cat_schuldentilgung",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "months",
+    preferredType: "debt_repayment",
+    defaultAmountCents: 33986,
+  },
+  {
     matchPattern: "studierendenwerk",
     normalizedMerchant: "Studierendenwerk Darlehen",
     categoryId: "cat_schuldentilgung",
@@ -461,6 +481,14 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
   // --- Einnahmen (monatlich) ---
   {
     matchPattern: "land hessen",
+    normalizedMerchant: "Land Hessen",
+    categoryId: "cat_gehalt",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "months",
+  },
+  {
+    matchPattern: "hessisches competence center",
     normalizedMerchant: "Land Hessen",
     categoryId: "cat_gehalt",
     isRecurring: true,

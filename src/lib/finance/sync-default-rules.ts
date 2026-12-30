@@ -191,6 +191,55 @@ export async function syncDefaultMerchantRules(
         }
       } else if (
         merchantLower.includes("apple.com/bill") &&
+        tx.amountCents === 1300
+      ) {
+        // 13,00 € via Apple.com/Bill is GoodNotes (yearly)
+        if (!overrides.has("merchant") && tx.merchant !== "GoodNotes") {
+          updates.merchant = "GoodNotes";
+          changed = true;
+        }
+        if (!overrides.has("categoryId") && tx.categoryId !== "cat_abos") {
+          updates.categoryId = "cat_abos";
+          changed = true;
+        }
+        if (
+          !overrides.has("isRecurring") &&
+          (!tx.isRecurring ||
+            tx.recurrenceIntervalValue !== 1 ||
+            tx.recurrenceIntervalUnit !== "years")
+        ) {
+          updates.isRecurring = true;
+          updates.recurrenceIntervalValue = 1;
+          updates.recurrenceIntervalUnit = "years";
+          changed = true;
+        }
+      } else if (
+        merchantLower.includes("amazon") &&
+        tx.amountCents === 899 &&
+        tx.type === "expense"
+      ) {
+        // 8,99 € from Amazon EU is Amazon Prime (monthly)
+        if (!overrides.has("merchant") && tx.merchant !== "Amazon Prime") {
+          updates.merchant = "Amazon Prime";
+          changed = true;
+        }
+        if (!overrides.has("categoryId") && tx.categoryId !== "cat_abos") {
+          updates.categoryId = "cat_abos";
+          changed = true;
+        }
+        if (
+          !overrides.has("isRecurring") &&
+          (!tx.isRecurring ||
+            tx.recurrenceIntervalValue !== 1 ||
+            tx.recurrenceIntervalUnit !== "months")
+        ) {
+          updates.isRecurring = true;
+          updates.recurrenceIntervalValue = 1;
+          updates.recurrenceIntervalUnit = "months";
+          changed = true;
+        }
+      } else if (
+        merchantLower.includes("apple.com/bill") &&
         tx.amountCents === 2200
       ) {
         // 22,00 € via Apple.com/Bill is Claude Pro subscription
@@ -330,41 +379,57 @@ export async function syncDefaultMerchantRules(
       }
     }
 
-    // Deduplicate Excel matrix rows (acc_other on day 1 of a month) when a real bank
-    // booking (acc_n26, acc_comdirect, acc_trade_republic, acc_paypal) already exists
-    // for the exact same normalized recurring merchant in the same month.
-    const refreshedTxs = await db
-      .select()
-      .from(transactions)
-      .where(eq(transactions.status, "confirmed"));
+    // Permanently delete Excel matrix duplicate rows (acc_other on day 1 of a month)
+    // when a real bank booking already exists for the same recurring merchant in that month,
+    // as well as any previously ignored duplicate rows so they never clutter Buchungen.
+    const refreshedTxs = await db.select().from(transactions);
 
     const realBankMerchantMonths = new Set<string>();
+    const realDebtMonths = new Set<string>();
     for (const tx of refreshedTxs) {
-      if (!tx.isRecurring) continue;
+      if (tx.status !== "confirmed") continue;
       if (!tx.accountId || tx.accountId === "acc_other") continue;
-      const key = `${tx.merchant.trim().toLowerCase()}|${getBerlinMonthKey(tx.occurredAt)}`;
-      realBankMerchantMonths.add(key);
+      const monthKey = getBerlinMonthKey(tx.occurredAt);
+      if (tx.isRecurring) {
+        realBankMerchantMonths.add(
+          `${tx.merchant.trim().toLowerCase()}|${monthKey}`
+        );
+      }
+      if (tx.type === "debt_repayment") {
+        realDebtMonths.add(monthKey);
+      }
     }
 
     for (const tx of refreshedTxs) {
-      if (!tx.isRecurring) continue;
-      if (tx.accountId !== "acc_other") continue;
-      if (getBerlinDayOfMonth(tx.occurredAt) !== 1) continue;
       const overrides = new Set(tx.manualOverrideFields ?? []);
       if (overrides.has("status")) continue;
 
-      const key = `${tx.merchant.trim().toLowerCase()}|${getBerlinMonthKey(tx.occurredAt)}`;
-      if (realBankMerchantMonths.has(key)) {
-        await db
-          .update(transactions)
-          .set({
-            status: "ignored",
-            note: tx.note
-              ? `${tx.note} · Duplikat (bereits über Bankkonto erfasst)`
-              : "Duplikat (bereits über Bankkonto erfasst)",
-            updatedAt: new Date(),
-          })
-          .where(eq(transactions.id, tx.id));
+      const isPreviouslyMarkedDup =
+        tx.status === "ignored" &&
+        tx.accountId === "acc_other" &&
+        tx.note.includes("Duplikat (bereits über Bankkonto erfasst)");
+
+      const isExcelDay1 =
+        tx.accountId === "acc_other" && getBerlinDayOfMonth(tx.occurredAt) === 1;
+      const monthKey = getBerlinMonthKey(tx.occurredAt);
+      const merchantKey = `${tx.merchant.trim().toLowerCase()}|${monthKey}`;
+
+      const isDuplicateExcelRecurring =
+        isExcelDay1 &&
+        tx.isRecurring &&
+        realBankMerchantMonths.has(merchantKey);
+
+      const isDuplicateExcelCombinedDebt =
+        isExcelDay1 &&
+        tx.merchant.trim().toLowerCase() === "schuldentilgung" &&
+        realDebtMonths.has(monthKey);
+
+      if (
+        isPreviouslyMarkedDup ||
+        isDuplicateExcelRecurring ||
+        isDuplicateExcelCombinedDebt
+      ) {
+        await db.delete(transactions).where(eq(transactions.id, tx.id));
         deduplicatedExcelRowsCount++;
       }
     }

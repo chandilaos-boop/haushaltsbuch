@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
-import { and, desc, eq, gte, lt } from "drizzle-orm";
+import { and, desc, eq, gte, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { merchantRules, transactions, transactionSources } from "@/db/schema";
 import { requireOwnerSession } from "@/lib/auth";
+import { ensureDefaultRulesSynced } from "@/lib/finance/sync-default-rules";
 import {
   getBerlinMonthRange,
   parseBerlinDateTime,
@@ -61,9 +62,14 @@ export async function GET(request: Request) {
   if (type) conditions.push(eq(transactions.type, type));
   if (categoryId) conditions.push(eq(transactions.categoryId, categoryId));
   if (accountId) conditions.push(eq(transactions.accountId, accountId));
-  if (status) conditions.push(eq(transactions.status, status));
+  if (status) {
+    conditions.push(eq(transactions.status, status));
+  } else {
+    conditions.push(ne(transactions.status, "ignored"));
+  }
 
   const db = await getDb();
+  await ensureDefaultRulesSynced(db);
   const rows = await db
     .select()
     .from(transactions)
@@ -174,7 +180,7 @@ export async function POST(request: Request) {
         matchPattern: pattern,
         normalizedMerchant: parsed.data.merchant.trim(),
         categoryId: parsed.data.categoryId ?? null,
-        accountId: parsed.data.accountId ?? null,
+        accountId: null,
         isRecurring,
         recurrenceIntervalValue: intervalValue,
         recurrenceIntervalUnit: intervalUnit,
@@ -184,7 +190,7 @@ export async function POST(request: Request) {
         set: {
           normalizedMerchant: parsed.data.merchant.trim(),
           categoryId: parsed.data.categoryId ?? null,
-          accountId: parsed.data.accountId ?? null,
+          accountId: null,
           isRecurring,
           recurrenceIntervalValue: intervalValue,
           recurrenceIntervalUnit: intervalUnit,
