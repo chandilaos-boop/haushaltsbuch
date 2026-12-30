@@ -122,4 +122,17 @@ CREATE TABLE IF NOT EXISTS "merchant_rules" (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS "merchant_rules_pattern_uidx" ON "merchant_rules" ("match_pattern");
+
+-- Migration 0002: Belege / Kassenzettel zu Buchungen
+CREATE TABLE IF NOT EXISTS "transaction_receipts" (
+  "id" text PRIMARY KEY NOT NULL,
+  "transaction_id" text NOT NULL REFERENCES "transactions"("id") ON DELETE CASCADE,
+  "file_name" text DEFAULT 'beleg.jpg' NOT NULL,
+  "mime_type" text DEFAULT 'image/jpeg' NOT NULL,
+  "size_bytes" integer DEFAULT 0 NOT NULL,
+  "image_data" text NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS "transaction_receipts_tx_idx" ON "transaction_receipts" ("transaction_id");
 `;

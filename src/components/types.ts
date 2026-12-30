@@ -35,6 +35,16 @@ export interface TransactionDTO {
   recurrenceIntervalUnit: "days" | "weeks" | "months" | "years" | null;
   isDemo: boolean;
   sourceCount?: number;
+  receiptCount?: number;
+}
+
+export interface ReceiptMetaDTO {
+  id: string;
+  transactionId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
 }
 
 export interface MerchantRuleDTO {

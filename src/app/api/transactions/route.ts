@@ -3,7 +3,12 @@ import { NextResponse } from "next/server";
 import { and, desc, eq, gte, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { merchantRules, transactions, transactionSources } from "@/db/schema";
+import {
+  merchantRules,
+  transactionReceipts,
+  transactions,
+  transactionSources,
+} from "@/db/schema";
 import { requireOwnerSession } from "@/lib/auth";
 import { ensureDefaultRulesSynced } from "@/lib/finance/sync-default-rules";
 import {
@@ -84,7 +89,12 @@ export async function GET(request: Request) {
       )
     : rows;
 
-  const sources = await db.select().from(transactionSources);
+  const [sources, receipts] = await Promise.all([
+    db.select().from(transactionSources),
+    db
+      .select({ transactionId: transactionReceipts.transactionId })
+      .from(transactionReceipts),
+  ]);
   const sourceCountMap = new Map<string, number>();
   for (const s of sources) {
     sourceCountMap.set(
@@ -92,11 +102,19 @@ export async function GET(request: Request) {
       (sourceCountMap.get(s.transactionId) ?? 0) + 1
     );
   }
+  const receiptCountMap = new Map<string, number>();
+  for (const r of receipts) {
+    receiptCountMap.set(
+      r.transactionId,
+      (receiptCountMap.get(r.transactionId) ?? 0) + 1
+    );
+  }
 
   return NextResponse.json({
     transactions: filtered.map((tx) => ({
       ...tx,
       sourceCount: sourceCountMap.get(tx.id) ?? 0,
+      receiptCount: receiptCountMap.get(tx.id) ?? 0,
     })),
   });
 }

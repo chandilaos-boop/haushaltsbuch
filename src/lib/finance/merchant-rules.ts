@@ -1,5 +1,28 @@
 export type RecurrenceUnit = "days" | "weeks" | "months" | "years";
 
+export interface RecurrencePreset {
+  id: string;
+  label: string;
+  value: number;
+  unit: RecurrenceUnit;
+}
+
+export const RECURRENCE_PRESETS: RecurrencePreset[] = [
+  { id: "monthly", label: "Monatlich", value: 1, unit: "months" },
+  { id: "quarterly", label: "Vierteljährlich", value: 3, unit: "months" },
+  { id: "semiannual", label: "Halbjährlich", value: 6, unit: "months" },
+  { id: "yearly", label: "Jährlich", value: 1, unit: "years" },
+];
+
+export function matchRecurrencePresetId(
+  value: number | null | undefined,
+  unit: string | null | undefined
+): string | "custom" {
+  const v = value && value > 0 ? value : 1;
+  const preset = RECURRENCE_PRESETS.find((p) => p.value === v && p.unit === unit);
+  return preset ? preset.id : "custom";
+}
+
 export interface MerchantRuleLike {
   id: string;
   matchPattern: string;
@@ -46,7 +69,10 @@ export function formatRecurrenceLabel(
     case "weeks":
       return val === 1 ? "Wöchentlich" : `Alle ${val} Wochen`;
     case "months":
-      return val === 1 ? "Monatlich" : `Alle ${val} Monate`;
+      if (val === 1) return "Monatlich";
+      if (val === 3) return "Vierteljährlich";
+      if (val === 6) return "Halbjährlich";
+      return `Alle ${val} Monate`;
     case "years":
       return val === 1 ? "Jährlich" : `Alle ${val} Jahre`;
     default:

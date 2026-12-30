@@ -189,11 +189,30 @@ export const merchantRules = pgTable(
   (table) => [uniqueIndex("merchant_rules_pattern_uidx").on(table.matchPattern)]
 );
 
+export const transactionReceipts = pgTable(
+  "transaction_receipts",
+  {
+    id: text("id").primaryKey(),
+    transactionId: text("transaction_id")
+      .notNull()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+    fileName: text("file_name").notNull().default("beleg.jpg"),
+    mimeType: text("mime_type").notNull().default("image/jpeg"),
+    sizeBytes: integer("size_bytes").notNull().default(0),
+    imageData: text("image_data").notNull(), // base64 encoded image
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("transaction_receipts_tx_idx").on(table.transactionId)]
+);
+
 export type Account = typeof accounts.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type ImportRun = typeof importRuns.$inferSelect;
 export type RawNotification = typeof rawNotifications.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
 export type TransactionSource = typeof transactionSources.$inferSelect;
+export type TransactionReceipt = typeof transactionReceipts.$inferSelect;
 export type Budget = typeof budgets.$inferSelect;
 export type MerchantRule = typeof merchantRules.$inferSelect;

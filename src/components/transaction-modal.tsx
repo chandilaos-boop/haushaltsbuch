@@ -7,6 +7,13 @@ import {
   defaultCategoryIdForType,
   type TransactionType,
 } from "@/lib/finance/transaction-types";
+import {
+  matchRecurrencePresetId,
+  RECURRENCE_PRESETS,
+  type RecurrenceUnit,
+} from "@/lib/finance/merchant-rules";
+import { CategorySelectOptions } from "./category-options";
+import { ReceiptSection, type PendingReceiptFile } from "./receipt-section";
 import type { AccountDTO, CategoryDTO, TransactionDTO } from "./types";
 
 function toLocalInputValue(iso?: string): string {
@@ -60,11 +67,24 @@ export function TransactionModal({
   const [intervalValue, setIntervalValue] = useState<string>(
     String(initial?.recurrenceIntervalValue ?? 1)
   );
-  const [intervalUnit, setIntervalUnit] = useState<
-    "days" | "weeks" | "months" | "years"
-  >(initial?.recurrenceIntervalUnit ?? "months");
+  const [intervalUnit, setIntervalUnit] = useState<RecurrenceUnit>(
+    initial?.recurrenceIntervalUnit ?? "months"
+  );
+  const [customCycleOpen, setCustomCycleOpen] = useState<boolean>(
+    Boolean(
+      initial?.isRecurring &&
+        matchRecurrencePresetId(
+          initial.recurrenceIntervalValue,
+          initial.recurrenceIntervalUnit
+        ) === "custom"
+    )
+  );
   const [saveMerchantRule, setSaveMerchantRule] = useState<boolean>(false);
   const [note, setNote] = useState(initial?.note ?? "");
+  const [pendingReceipts, setPendingReceipts] = useState<PendingReceiptFile[]>(
+    []
+  );
+  const [receiptsMutated, setReceiptsMutated] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -129,6 +149,25 @@ export function TransactionModal({
         return;
       }
 
+      // Upload any receipts attached while creating a new transaction
+      if (!isEdit && pendingReceipts.length > 0) {
+        const created = (await res.json().catch(() => null)) as {
+          transaction?: { id?: string };
+        } | null;
+        const createdId = created?.transaction?.id;
+        if (createdId) {
+          for (const item of pendingReceipts) {
+            const fd = new FormData();
+            fd.append("file", item.file);
+            await fetch(`/api/transactions/${createdId}/receipts`, {
+              method: "POST",
+              body: fd,
+            }).catch(() => {});
+            URL.revokeObjectURL(item.previewUrl);
+          }
+        }
+      }
+
       onSaved();
     } catch {
       setError("Netzwerkfehler beim Speichern.");
@@ -146,7 +185,7 @@ export function TransactionModal({
           </h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => (receiptsMutated ? onSaved() : onClose())}
             className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
             aria-label="Schließen"
           >
@@ -343,11 +382,7 @@ export function TransactionModal({
                 className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
               >
                 <option value="">Unkategorisiert</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
+                <CategorySelectOptions categories={categories} />
               </select>
             </div>
             <div className="min-w-0">
@@ -368,11 +403,11 @@ export function TransactionModal({
             </div>
           </div>
 
-          {/* Einmalig vs. Wiederkehrend (Fixkosten) */}
+          {/* Einmalig vs. Fixkosten (Wiederkehrend) */}
           <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 space-y-2.5 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-[var(--text-muted)]">
-                Zahlungsrhythmus
+                Fixkosten & Abbuchungszyklus
               </span>
               <div className="grid grid-cols-2 gap-1 rounded-lg bg-[var(--surface-muted)] p-0.5">
                 <button
@@ -391,40 +426,80 @@ export function TransactionModal({
                   onClick={() => setIsRecurring(true)}
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
                     isRecurring
-                      ? "bg-[var(--surface)] text-[var(--text)] shadow-xs"
+                      ? "bg-[var(--surface)] text-teal-700 dark:text-teal-300 shadow-xs"
                       : "text-[var(--text-muted)]"
                   }`}
                 >
-                  Wiederkehrend
+                  Fixkosten
                 </button>
               </div>
             </div>
 
             {isRecurring && (
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-xs text-[var(--text-muted)]">Alle</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={365}
-                  value={intervalValue}
-                  onChange={(e) => setIntervalValue(e.target.value)}
-                  className="w-20 min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs tabular-nums outline-none"
-                />
-                <select
-                  value={intervalUnit}
-                  onChange={(e) =>
-                    setIntervalUnit(
-                      e.target.value as "days" | "weeks" | "months" | "years"
-                    )
-                  }
-                  className="flex-1 min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs outline-none"
-                >
-                  <option value="days">Tage</option>
-                  <option value="weeks">Wochen</option>
-                  <option value="months">Monate</option>
-                  <option value="years">Jahre</option>
-                </select>
+              <div className="space-y-2 min-w-0">
+                <div className="flex flex-wrap gap-1.5">
+                  {RECURRENCE_PRESETS.map((preset) => {
+                    const active =
+                      !customCycleOpen &&
+                      Number.parseInt(intervalValue, 10) === preset.value &&
+                      intervalUnit === preset.unit;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setIntervalValue(String(preset.value));
+                          setIntervalUnit(preset.unit);
+                          setCustomCycleOpen(false);
+                        }}
+                        className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                          active
+                            ? "border-teal-600 bg-teal-600/10 text-teal-700 dark:text-teal-300"
+                            : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setCustomCycleOpen(true)}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                      customCycleOpen
+                        ? "border-teal-600 bg-teal-600/10 text-teal-700 dark:text-teal-300"
+                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
+                    }`}
+                  >
+                    Individuell
+                  </button>
+                </div>
+
+                {customCycleOpen && (
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xs text-[var(--text-muted)]">Alle</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={intervalValue}
+                      onChange={(e) => setIntervalValue(e.target.value)}
+                      className="w-20 min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs tabular-nums outline-none"
+                    />
+                    <select
+                      value={intervalUnit}
+                      onChange={(e) =>
+                        setIntervalUnit(e.target.value as RecurrenceUnit)
+                      }
+                      className="flex-1 min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs outline-none"
+                    >
+                      <option value="days">Tage</option>
+                      <option value="weeks">Wochen</option>
+                      <option value="months">Monate</option>
+                      <option value="years">Jahre</option>
+                    </select>
+                  </div>
+                )}
               </div>
             )}
 
@@ -435,8 +510,8 @@ export function TransactionModal({
                 onChange={(e) => setSaveMerchantRule(e.target.checked)}
               />
               <span>
-                Als Standard-Regel für diesen Händler speichern (Kategorie &
-                Rhythmus künftig automatisch)
+                Als Händler-Regel speichern (Kategorie, Fixkosten & Zyklus
+                künftig automatisch + rückwirkend anwenden)
               </span>
             </label>
           </div>
@@ -454,6 +529,13 @@ export function TransactionModal({
             />
           </div>
 
+          <ReceiptSection
+            transactionId={initial?.id ?? null}
+            pendingFiles={pendingReceipts}
+            onPendingFilesChange={setPendingReceipts}
+            onUploadedOrDeleted={() => setReceiptsMutated(true)}
+          />
+
           {error && (
             <p className="text-xs text-red-600 dark:text-red-400">{error}</p>
           )}
@@ -461,7 +543,7 @@ export function TransactionModal({
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => (receiptsMutated ? onSaved() : onClose())}
               className="rounded-xl border border-[var(--border)] px-4 py-2 text-sm font-medium hover:bg-[var(--surface-muted)]"
             >
               Abbrechen

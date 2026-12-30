@@ -38,10 +38,12 @@ async function ensurePostgresSchemaAndSeeds(pool: Pool, db: AppDatabase): Promis
     has_accounts: boolean;
     has_merchant_rules: boolean;
     has_recurring: boolean;
+    has_receipts: boolean;
   }>(`
     SELECT
       to_regclass('public.accounts') IS NOT NULL AS has_accounts,
       to_regclass('public.merchant_rules') IS NOT NULL AS has_merchant_rules,
+      to_regclass('public.transaction_receipts') IS NOT NULL AS has_receipts,
       EXISTS (
         SELECT 1
         FROM information_schema.columns
@@ -53,7 +55,10 @@ async function ensurePostgresSchemaAndSeeds(pool: Pool, db: AppDatabase): Promis
 
   const row = check.rows[0];
   const schemaReady = Boolean(
-    row?.has_accounts && row?.has_merchant_rules && row?.has_recurring
+    row?.has_accounts &&
+      row?.has_merchant_rules &&
+      row?.has_recurring &&
+      row?.has_receipts
   );
 
   if (!schemaReady) {

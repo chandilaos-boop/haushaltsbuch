@@ -19,6 +19,7 @@ import {
   Pencil,
   Trash2,
   AlertCircle,
+  Receipt,
   Repeat,
   X,
   Check,
@@ -955,6 +956,22 @@ export function HaushaltsbuchApp() {
                                         <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300">
                                           Vorgemerkt
                                         </span>
+                                      )}
+                                      {(tx.receiptCount ?? 0) > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditingTx(tx);
+                                            setModalOpen(true);
+                                          }}
+                                          title="Beleg ansehen"
+                                          className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition"
+                                        >
+                                          <Receipt className="h-2.5 w-2.5" />
+                                          {tx.receiptCount === 1
+                                            ? "Beleg"
+                                            : `${tx.receiptCount} Belege`}
+                                        </button>
                                       )}
                                     </div>
                                     <p className="text-xs text-[var(--text-muted)] truncate tabular-nums">
