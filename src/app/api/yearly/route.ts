@@ -8,6 +8,7 @@ import {
   getCurrentBerlinMonthKey,
 } from "@/lib/finance/timezone";
 import { computeMonthlySummary } from "@/lib/finance/summary";
+import { ensureDefaultRulesSynced } from "@/lib/finance/sync-default-rules";
 
 export async function GET(request: Request) {
   const unauth = await requireOwnerSession();
@@ -27,6 +28,7 @@ export async function GET(request: Request) {
   const { endUtc } = getBerlinMonthRange(`${year}-12`);
 
   const db = await getDb();
+  await ensureDefaultRulesSynced(db);
   const [yearTxs, allCategories, allBudgets] = await Promise.all([
     db
       .select()

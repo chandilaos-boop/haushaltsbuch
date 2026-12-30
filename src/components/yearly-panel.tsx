@@ -186,64 +186,167 @@ export function YearlyPanel({
 
           {/* Monthly Table */}
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-x-auto">
-            <table className="w-full text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border)] text-left text-[var(--text-muted)]">
-                  <th className="py-3 px-4 font-medium">Monat</th>
-                  <th className="py-3 px-3 font-medium text-right">Einnahmen</th>
-                  <th className="py-3 px-3 font-medium text-right">Ausgaben</th>
-                  <th className="py-3 px-3 font-medium text-right hidden sm:table-cell">
-                    Fixkosten
-                  </th>
-                  <th className="py-3 px-3 font-medium text-right">Überschuss</th>
-                  <th className="py-3 px-3 font-medium text-right hidden md:table-cell">
-                    Sparrate
-                  </th>
-                  <th className="py-3 px-4 font-medium text-right hidden md:table-cell">
-                    Sparquote
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)] tabular-nums">
-                {data.months.map((m, idx) => (
-                  <tr
-                    key={m.month}
-                    onClick={() => onSelectMonth(m.month)}
-                    className="cursor-pointer hover:bg-[var(--surface-muted)]/60 transition"
-                  >
-                    <td className="py-2.5 px-4 font-medium">
-                      {SHORT_MONTHS[idx]} {year}
-                    </td>
-                    <td className="py-2.5 px-3 text-right text-emerald-700 dark:text-emerald-400">
-                      {formatCents(m.incomeCents)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right">
-                      {formatCents(m.netExpenseCents)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right text-[var(--text-muted)] hidden sm:table-cell">
-                      {formatCents(m.recurringExpenseCents)}
-                    </td>
-                    <td
-                      className={`py-2.5 px-3 text-right font-medium ${
-                        m.surplusCents >= 0
-                          ? "text-emerald-700 dark:text-emerald-400"
-                          : "text-red-600 dark:text-red-400"
-                      }`}
-                    >
-                      {formatCents(m.surplusCents, "EUR", { showSign: true })}
-                    </td>
-                    <td className="py-2.5 px-3 text-right text-teal-700 dark:text-teal-400 hidden md:table-cell">
-                      {formatCents(m.wealthBuildingCents)}
-                    </td>
-                    <td className="py-2.5 px-4 text-right text-[var(--text-muted)] hidden md:table-cell">
-                      {m.savingsRatePct !== null
-                        ? `${m.savingsRatePct.toFixed(1).replace(".", ",")} %`
-                        : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {(() => {
+              const activeMonths = data.months.filter(
+                (m) =>
+                  m.incomeCents > 0 ||
+                  m.netExpenseCents > 0 ||
+                  m.wealthBuildingCents !== 0
+              );
+              const ytdCount = Math.max(1, activeMonths.length);
+              const avgIncome = Math.round(data.totals.incomeCents / ytdCount);
+              const avgExpense = Math.round(
+                data.totals.netExpenseCents / ytdCount
+              );
+              const avgFix = Math.round(
+                data.totals.recurringExpenseCents / ytdCount
+              );
+              const avgVar = Math.round(
+                data.totals.oneTimeExpenseCents / ytdCount
+              );
+              const avgSurplus = Math.round(
+                data.totals.surplusCents / ytdCount
+              );
+              const avgWealth = Math.round(
+                data.totals.wealthBuildingCents / ytdCount
+              );
+
+              return (
+                <table className="w-full text-xs sm:text-sm">
+                  <thead>
+                    <tr className="border-b border-[var(--border)] text-left text-[var(--text-muted)]">
+                      <th className="py-3 px-4 font-medium">Monat</th>
+                      <th className="py-3 px-3 font-medium text-right">
+                        Einnahmen
+                      </th>
+                      <th className="py-3 px-3 font-medium text-right">
+                        Ausgaben
+                      </th>
+                      <th className="py-3 px-3 font-medium text-right hidden sm:table-cell">
+                        davon Fix
+                      </th>
+                      <th className="py-3 px-3 font-medium text-right hidden sm:table-cell">
+                        davon Variabel
+                      </th>
+                      <th className="py-3 px-3 font-medium text-right">
+                        Überschuss
+                      </th>
+                      <th className="py-3 px-3 font-medium text-right hidden md:table-cell">
+                        Sparrate
+                      </th>
+                      <th className="py-3 px-4 font-medium text-right hidden md:table-cell">
+                        Sparquote
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border)] tabular-nums">
+                    {data.months.map((m, idx) => (
+                      <tr
+                        key={m.month}
+                        onClick={() => onSelectMonth(m.month)}
+                        className="cursor-pointer hover:bg-[var(--surface-muted)]/60 transition"
+                      >
+                        <td className="py-2.5 px-4 font-medium whitespace-nowrap">
+                          {SHORT_MONTHS[idx]} {year}
+                        </td>
+                        <td className="py-2.5 px-3 text-right text-sky-700 dark:text-sky-400 whitespace-nowrap">
+                          {formatCents(m.incomeCents)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right text-amber-700 dark:text-amber-400 whitespace-nowrap">
+                          {formatCents(m.netExpenseCents)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right text-[var(--text-muted)] hidden sm:table-cell whitespace-nowrap">
+                          {formatCents(m.recurringExpenseCents)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right text-[var(--text-muted)] hidden sm:table-cell whitespace-nowrap">
+                          {formatCents(m.oneTimeExpenseCents)}
+                        </td>
+                        <td
+                          className={`py-2.5 px-3 text-right font-medium whitespace-nowrap ${
+                            m.surplusCents >= 0
+                              ? "text-emerald-700 dark:text-emerald-400"
+                              : "text-red-600 dark:text-red-400"
+                          }`}
+                        >
+                          {formatCents(m.surplusCents, "EUR", {
+                            showSign: true,
+                          })}
+                        </td>
+                        <td
+                          className={`py-2.5 px-3 text-right hidden md:table-cell whitespace-nowrap ${
+                            m.wealthBuildingCents >= 0
+                              ? "text-teal-700 dark:text-teal-400"
+                              : "text-red-600 dark:text-red-400"
+                          }`}
+                        >
+                          {formatCents(m.wealthBuildingCents)}
+                        </td>
+                        <td
+                          className={`py-2.5 px-4 text-right hidden md:table-cell whitespace-nowrap ${
+                            m.savingsRatePct !== null && m.savingsRatePct < 0
+                              ? "text-red-600 dark:text-red-400"
+                              : "text-[var(--text-muted)]"
+                          }`}
+                        >
+                          {m.savingsRatePct !== null
+                            ? `${m.savingsRatePct.toFixed(1).replace(".", ",")} %`
+                            : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="border-t-2 border-[var(--border)] bg-[var(--surface-muted)]/60 font-semibold tabular-nums">
+                    <tr>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        Ø YTD ({activeMonths.length} Mo.)
+                      </td>
+                      <td className="py-3 px-3 text-right text-sky-700 dark:text-sky-400 whitespace-nowrap">
+                        {formatCents(avgIncome)}
+                      </td>
+                      <td className="py-3 px-3 text-right text-amber-700 dark:text-amber-400 whitespace-nowrap">
+                        {formatCents(avgExpense)}
+                      </td>
+                      <td className="py-3 px-3 text-right text-[var(--text-muted)] hidden sm:table-cell whitespace-nowrap">
+                        {formatCents(avgFix)}
+                      </td>
+                      <td className="py-3 px-3 text-right text-[var(--text-muted)] hidden sm:table-cell whitespace-nowrap">
+                        {formatCents(avgVar)}
+                      </td>
+                      <td
+                        className={`py-3 px-3 text-right whitespace-nowrap ${
+                          avgSurplus >= 0
+                            ? "text-emerald-700 dark:text-emerald-400"
+                            : "text-red-600 dark:text-red-400"
+                        }`}
+                      >
+                        {formatCents(avgSurplus, "EUR", { showSign: true })}
+                      </td>
+                      <td
+                        className={`py-3 px-3 text-right hidden md:table-cell whitespace-nowrap ${
+                          avgWealth >= 0
+                            ? "text-teal-700 dark:text-teal-400"
+                            : "text-red-600 dark:text-red-400"
+                        }`}
+                      >
+                        {formatCents(avgWealth)}
+                      </td>
+                      <td
+                        className={`py-3 px-4 text-right hidden md:table-cell whitespace-nowrap ${
+                          data.totals.savingsRatePct !== null &&
+                          data.totals.savingsRatePct < 0
+                            ? "text-red-600 dark:text-red-400"
+                            : "text-teal-700 dark:text-teal-400"
+                        }`}
+                      >
+                        {data.totals.savingsRatePct !== null
+                          ? `${data.totals.savingsRatePct.toFixed(1).replace(".", ",")} %`
+                          : "—"}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              );
+            })()}
           </div>
         </>
       ) : null}

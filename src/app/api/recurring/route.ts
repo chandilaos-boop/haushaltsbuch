@@ -46,6 +46,7 @@ export interface RecurringItemDTO {
   ruleId: string | null;
   matchPattern: string;
   activeUntilMonth: string | null;
+  priceChanges: Array<{ effectiveFromMonth: string; amountCents: number }>;
   latestTransactionId: string | null;
 }
 
@@ -132,6 +133,7 @@ export async function GET(request: Request) {
     latestAmountCents: number;
     currency: string;
     latestOccurredAt: Date | null;
+    earliestMonthKey: string | null;
     bookedInMonth: boolean;
     monthAmountCents: number;
     bookedByMonthInYear: Map<number, number>;
@@ -139,6 +141,7 @@ export async function GET(request: Request) {
     ruleId: string | null;
     matchPattern: string;
     activeUntilMonth: string | null;
+    priceChanges: Array<{ effectiveFromMonth: string; amountCents: number }>;
     latestTransactionId: string | null;
   }
 
@@ -198,6 +201,7 @@ export async function GET(request: Request) {
         latestAmountCents: tx.amountCents,
         currency: tx.currency,
         latestOccurredAt: tx.occurredAt,
+        earliestMonthKey: txMonthKey,
         bookedInMonth: inMonth,
         monthAmountCents: inMonth ? tx.amountCents : 0,
         bookedByMonthInYear,
@@ -205,10 +209,14 @@ export async function GET(request: Request) {
         ruleId: matchedRule?.id ?? null,
         matchPattern: matchedRule?.matchPattern ?? displayName.toLowerCase(),
         activeUntilMonth: matchedRule?.activeUntilMonth ?? null,
+        priceChanges: matchedRule?.priceChanges ?? [],
         latestTransactionId: tx.id,
       });
     } else {
       existing.occurrenceCount += 1;
+      if (!existing.earliestMonthKey || txMonthKey < existing.earliestMonthKey) {
+        existing.earliestMonthKey = txMonthKey;
+      }
       if (inMonth) {
         existing.bookedInMonth = true;
         existing.monthAmountCents += tx.amountCents;
@@ -223,6 +231,7 @@ export async function GET(request: Request) {
         existing.ruleId = matchedRule.id;
         existing.matchPattern = matchedRule.matchPattern;
         existing.activeUntilMonth = matchedRule.activeUntilMonth ?? null;
+        existing.priceChanges = matchedRule.priceChanges ?? [];
       }
     }
   }
@@ -270,6 +279,7 @@ export async function GET(request: Request) {
       latestAmountCents: fallbackAmountCents,
       currency: "EUR",
       latestOccurredAt: null,
+      earliestMonthKey: null,
       bookedInMonth: false,
       monthAmountCents: 0,
       bookedByMonthInYear: new Map(),
@@ -277,6 +287,7 @@ export async function GET(request: Request) {
       ruleId: rule.id,
       matchPattern: rule.matchPattern,
       activeUntilMonth: rule.activeUntilMonth ?? null,
+      priceChanges: rule.priceChanges ?? [],
       latestTransactionId: null,
     });
   }
@@ -331,18 +342,31 @@ export async function GET(request: Request) {
     );
     const dueInMonth = b.bookedInMonth || dueMonths.includes(selectedMonthNum);
 
+    const resolvePlannedAmountForMonth = (mKey: string): number => {
+      let amount = b.latestAmountCents;
+      for (const pc of b.priceChanges) {
+        if (pc.effectiveFromMonth <= mKey) {
+          amount = pc.amountCents;
+        }
+      }
+      return amount;
+    };
+
     const monthSchedule: RecurringMonthCellDTO[] = [];
     for (let m = 1; m <= 12; m++) {
       const mKey = `${selectedYear}-${String(m).padStart(2, "0")}`;
+      const isBeforeStart = Boolean(
+        b.earliestMonthKey && mKey < b.earliestMonthKey
+      );
       const isAfterEnd = Boolean(b.activeUntilMonth && mKey > b.activeUntilMonth);
       const booked = b.bookedByMonthInYear.get(m) ?? 0;
       if (booked > 0) {
         monthSchedule.push({ month: m, status: "booked", amountCents: booked });
-      } else if (!isAfterEnd && dueMonths.includes(m)) {
+      } else if (!isBeforeStart && !isAfterEnd && dueMonths.includes(m)) {
         monthSchedule.push({
           month: m,
           status: "due",
-          amountCents: b.latestAmountCents,
+          amountCents: resolvePlannedAmountForMonth(mKey),
         });
       } else {
         monthSchedule.push({ month: m, status: "none", amountCents: 0 });
@@ -377,6 +401,7 @@ export async function GET(request: Request) {
       ruleId: b.ruleId,
       matchPattern: b.matchPattern,
       activeUntilMonth: b.activeUntilMonth,
+      priceChanges: b.priceChanges,
       latestTransactionId: b.latestTransactionId,
     };
 

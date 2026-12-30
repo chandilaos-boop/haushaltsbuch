@@ -507,11 +507,12 @@ export async function syncDefaultMerchantRules(
       });
     }
 
+    // Delete ALL Excel (acc_other) Hochschulsport rows (2,50 €, 32,50 €, 52,50 €) and keep
+    // only the single yearly 50,00 € membership on 2026-03-03.
     const excelHochschulsportPlaceholders = postCleanTxs.filter(
       (tx) =>
         tx.accountId === "acc_other" &&
-        tx.merchant.trim().toLowerCase().includes("hochschulsport") &&
-        tx.amountCents <= 300
+        tx.merchant.trim().toLowerCase().includes("hochschulsport")
     );
     if (excelHochschulsportPlaceholders.length > 0) {
       for (const tx of excelHochschulsportPlaceholders) {
@@ -521,6 +522,7 @@ export async function syncDefaultMerchantRules(
     }
     const hasHochschulsportYearly2026 = postCleanTxs.some(
       (tx) =>
+        tx.accountId !== "acc_other" &&
         tx.merchant.trim().toLowerCase().includes("hochschulsport") &&
         tx.amountCents === 5000 &&
         getBerlinMonthKey(tx.occurredAt) === "2026-03"
@@ -542,6 +544,117 @@ export async function syncDefaultMerchantRules(
         isRecurring: true,
         recurrenceIntervalValue: 1,
         recurrenceIntervalUnit: "years",
+        isDemo: false,
+      });
+    }
+
+    // Ensure fit+fun historical transactions are marked recurring (restores accidental deactivation)
+    for (const tx of postCleanTxs) {
+      if (
+        tx.merchant.trim().toLowerCase() === "fit+fun" &&
+        (!tx.isRecurring || tx.categoryId !== "cat_vertraege")
+      ) {
+        await db
+          .update(transactions)
+          .set({
+            isRecurring: true,
+            recurrenceIntervalValue: 1,
+            recurrenceIntervalUnit: "months",
+            categoryId: "cat_vertraege",
+            updatedAt: new Date(),
+          })
+          .where(eq(transactions.id, tx.id));
+        updatedTransactionsCount++;
+      }
+      // Normalize Excel Todoist 7,00 € rows (Oct/Nov 2026) to exact 6,99 €
+      if (
+        tx.accountId === "acc_other" &&
+        tx.merchant.trim().toLowerCase() === "todoist" &&
+        tx.amountCents === 700
+      ) {
+        await db
+          .update(transactions)
+          .set({ amountCents: 699, updatedAt: new Date() })
+          .where(eq(transactions.id, tx.id));
+        updatedTransactionsCount++;
+      }
+    }
+
+    // Backfill 2026 Depot inflows ("zu Depot") & outflows ("aus Depot") from Haushaltsbuch 2026.xlsx
+    // so monthly Sparrate & Sparquote match Excel (idempotent: only inserts if month has no such entry).
+    const EXCEL_2026_DEPOT_IN: ReadonlyArray<[string, number]> = [
+      ["2026-01", 5000],
+      ["2026-02", 5735],
+      ["2026-03", 5000],
+      ["2026-04", 5197],
+      ["2026-05", 5634],
+      ["2026-06", 6029],
+      ["2026-07", 5000],
+      ["2026-08", 6298],
+      ["2026-09", 5937],
+      ["2026-10", 5939],
+      ["2026-11", 5761],
+    ];
+    const EXCEL_2026_DEPOT_OUT: ReadonlyArray<[string, number]> = [
+      ["2026-01", 210357],
+      ["2026-02", 149998],
+      ["2026-04", 55000],
+      ["2026-05", 229993],
+      ["2026-06", 250000],
+      ["2026-07", 350000],
+      ["2026-08", 90967],
+      ["2026-10", 141086],
+    ];
+
+    const existingInvMonths = new Set<string>();
+    const existingWithdrawalMonths = new Set<string>();
+    for (const tx of postCleanTxs) {
+      if (tx.status !== "confirmed") continue;
+      const mk = getBerlinMonthKey(tx.occurredAt);
+      if (tx.type === "investment") existingInvMonths.add(mk);
+      if (tx.type === "investment_withdrawal") existingWithdrawalMonths.add(mk);
+    }
+
+    for (const [mk, cents] of EXCEL_2026_DEPOT_IN) {
+      if (existingInvMonths.has(mk)) continue;
+      await db.insert(transactions).values({
+        id: `tx_${crypto.randomUUID()}`,
+        occurredAt: new Date(`${mk}-02T11:00:00.000Z`),
+        amountCents: cents,
+        currency: "EUR",
+        type: "investment",
+        merchant: "ETF-Sparplan",
+        note: "Excel-Jahresimport (zu Depot)",
+        categoryId: "cat_investitionen",
+        accountId: "acc_trade_republic",
+        status: "confirmed",
+        isManual: false,
+        manualOverrideFields: [],
+        isRecurring: true,
+        recurrenceIntervalValue: 1,
+        recurrenceIntervalUnit: "months",
+        isDemo: false,
+      });
+    }
+
+    for (const [mk, cents] of EXCEL_2026_DEPOT_OUT) {
+      if (existingWithdrawalMonths.has(mk)) continue;
+      await db.insert(transactions).values({
+        id: `tx_${crypto.randomUUID()}`,
+        occurredAt: new Date(`${mk}-15T11:00:00.000Z`),
+        amountCents: cents,
+        currency: "EUR",
+        type: "investment_withdrawal",
+        merchant: "Depot-Entnahme",
+        note: "Excel-Jahresimport (aus Depot)",
+        categoryId: "cat_investitionen",
+        accountId: "acc_trade_republic",
+        status: "confirmed",
+        isManual: false,
+        manualOverrideFields: [],
+        isRecurring: false,
+        recurrenceIntervalValue: null,
+        recurrenceIntervalUnit: null,
         isDemo: false,
       });
     }

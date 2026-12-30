@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  ChevronDown,
   Download,
   Upload,
   LogOut,
@@ -12,7 +13,12 @@ import {
 } from "lucide-react";
 import { parseUserAmountToCents } from "@/lib/finance/money";
 import { formatBerlinDateTime } from "@/lib/finance/timezone";
-import { formatRecurrenceLabel } from "@/lib/finance/merchant-rules";
+import {
+  formatRecurrenceLabel,
+  RECURRENCE_PRESETS,
+  type RecurrenceUnit,
+} from "@/lib/finance/merchant-rules";
+import { CategorySelectOptions } from "./category-options";
 import type { CategoryDTO, ImportRunDTO, MerchantRuleDTO } from "./types";
 
 interface ExcelSheetPreview {
@@ -59,7 +65,17 @@ export function SettingsPanel({
   const [excelDefaultProvider, setExcelDefaultProvider] = useState<
     "n26" | "comdirect" | "trade_republic" | "paypal" | "other"
   >("other");
+  const [excelMaxMonth, setExcelMaxMonth] = useState("");
   const [excelMsg, setExcelMsg] = useState<string | null>(null);
+
+  const [cleanupScope, setCleanupScope] = useState<"month" | "from_month">(
+    "month"
+  );
+  const [cleanupPreview, setCleanupPreview] = useState<{
+    excelTransactionCount: number;
+    otherTransactionCount: number;
+  } | null>(null);
+  const [cleanupMsg, setCleanupMsg] = useState<string | null>(null);
 
   const [mdText, setMdText] = useState("");
   const [mdMsg, setMdMsg] = useState<string | null>(null);
@@ -68,13 +84,15 @@ export function SettingsPanel({
   const [busy, setBusy] = useState(false);
 
   const [rules, setRules] = useState<MerchantRuleDTO[]>([]);
+  const [rulesExpanded, setRulesExpanded] = useState(false);
   const [rulePattern, setRulePattern] = useState("");
+  const [ruleNormalizedMerchant, setRuleNormalizedMerchant] = useState("");
   const [ruleCategoryId, setRuleCategoryId] = useState("cat_lebensmittel");
   const [ruleRecurring, setRuleRecurring] = useState(false);
   const [ruleIntervalVal, setRuleIntervalVal] = useState("1");
-  const [ruleIntervalUnit, setRuleIntervalUnit] = useState<
-    "days" | "weeks" | "months" | "years"
-  >("months");
+  const [ruleIntervalUnit, setRuleIntervalUnit] =
+    useState<RecurrenceUnit>("months");
+  const [ruleCustomCycleOpen, setRuleCustomCycleOpen] = useState(false);
   const [ruleApplyExisting, setRuleApplyExisting] = useState(true);
   const [ruleMsg, setRuleMsg] = useState<string | null>(null);
 
@@ -86,9 +104,26 @@ export function SettingsPanel({
     }
   }, []);
 
+  const loadCleanupPreview = useCallback(async () => {
+    const res = await fetch(
+      `/api/import/excel/cleanup?month=${encodeURIComponent(month)}&scope=${encodeURIComponent(cleanupScope)}`
+    );
+    if (res.ok) {
+      const data = (await res.json()) as {
+        excelTransactionCount: number;
+        otherTransactionCount: number;
+      };
+      setCleanupPreview(data);
+    }
+  }, [month, cleanupScope]);
+
   useEffect(() => {
     void loadRules();
   }, [loadRules]);
+
+  useEffect(() => {
+    void loadCleanupPreview();
+  }, [loadCleanupPreview]);
 
   async function handleSaveRule(e: React.FormEvent) {
     e.preventDefault();
@@ -101,6 +136,7 @@ export function SettingsPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           matchPattern: rulePattern.trim(),
+          normalizedMerchant: ruleNormalizedMerchant.trim() || null,
           categoryId: ruleCategoryId || null,
           isRecurring: ruleRecurring,
           recurrenceIntervalValue: ruleRecurring
@@ -119,6 +155,7 @@ export function SettingsPanel({
         return;
       }
       setRulePattern("");
+      setRuleNormalizedMerchant("");
       setRuleMsg(
         `Regel gespeichert${
           data.updatedTransactionsCount
@@ -208,11 +245,15 @@ export function SettingsPanel({
       fd.append("mode", "import");
       fd.append("sheetNames", JSON.stringify(selectedSheets));
       fd.append("defaultProvider", excelDefaultProvider);
+      if (excelMaxMonth.trim()) {
+        fd.append("maxMonth", excelMaxMonth.trim());
+      }
       const res = await fetch("/api/import/excel", { method: "POST", body: fd });
       const data = (await res.json()) as {
         processedSheets?: string[];
         importedRows?: number;
         skippedDuplicates?: number;
+        skippedFiltered?: number;
         skippedSummaryRows?: number;
         reviewRows?: number;
         error?: string;
@@ -224,13 +265,45 @@ export function SettingsPanel({
       setExcelMsg(
         `Excel importiert (${(data.processedSheets ?? []).join(", ")}): ` +
           `${data.importedRows ?? 0} Buchungen neu, ` +
-          `${data.skippedDuplicates ?? 0} Duplikate übersprungen, ` +
-          `${data.skippedSummaryRows ?? 0} Summenzeilen übersprungen, ` +
+          `${data.skippedDuplicates ?? 0} Duplikate übersprungen` +
+          (data.skippedFiltered
+            ? `, ${data.skippedFiltered} nach Stichtag übersprungen`
+            : "") +
+          `, ${data.skippedSummaryRows ?? 0} Summenzeilen übersprungen, ` +
           `${data.reviewRows ?? 0} zur Prüfung.`
       );
       setExcelFile(null);
       setExcelSheets([]);
       setSelectedSheets([]);
+      await loadCleanupPreview();
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleExcelCleanup() {
+    setCleanupMsg(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/import/excel/cleanup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ month, scope: cleanupScope }),
+      });
+      const data = (await res.json()) as {
+        deletedTransactions?: number;
+        otherTransactionCount?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        setCleanupMsg(data.error || "Aufräumen fehlgeschlagen.");
+        return;
+      }
+      setCleanupMsg(
+        `${data.deletedTransactions ?? 0} Excel-Buchung(en) entfernt. ${data.otherTransactionCount ?? 0} normale Kontobuchung(en) bleiben erhalten.`
+      );
+      await loadCleanupPreview();
       onChanged();
     } finally {
       setBusy(false);
@@ -413,26 +486,48 @@ export function SettingsPanel({
 
       {/* Händler-Regeln-Datenbank */}
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
-        <div>
-          <h3 className="text-sm font-semibold">
-            Händler-Regeln (Standardkategorie & Fixkosten)
-          </h3>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            Lege fest, in welche Kategorie und mit welchem Zahlungsrhythmus ein
-            Händler künftig automatisch verbucht wird (z. B.{" "}
-            <code className="font-mono">APPLE.COM/BILL</code> oder{" "}
-            <code className="font-mono">SP KAUFWEISE.DE</code>).
-          </p>
-        </div>
+        <button
+          type="button"
+          onClick={() => setRulesExpanded((v) => !v)}
+          className="w-full flex items-center justify-between gap-3 text-left"
+        >
+          <div>
+            <h3 className="text-sm font-semibold flex items-center gap-2">
+              Händler-Regeln (Standardkategorie & Fixkosten)
+              <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
+                {rules.length}
+              </span>
+            </h3>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+              Lege fest, in welche Kategorie und mit welchem Zahlungsrhythmus ein
+              Händler künftig automatisch verbucht wird.
+            </p>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform ${
+              rulesExpanded ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+
+        {rulesExpanded && (
+          <div className="space-y-4 pt-1">
 
         <form onSubmit={handleSaveRule} className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input
               type="text"
               required
-              placeholder="Händler / Suchbegriff (z. B. REWE)"
+              placeholder="Suchbegriff (z. B. anthropic, miete)"
               value={rulePattern}
               onChange={(e) => setRulePattern(e.target.value)}
+              className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs outline-none"
+            />
+            <input
+              type="text"
+              placeholder="Anzeigename (optional, z. B. Claude)"
+              value={ruleNormalizedMerchant}
+              onChange={(e) => setRuleNormalizedMerchant(e.target.value)}
               className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs outline-none"
             />
             <select
@@ -440,49 +535,85 @@ export function SettingsPanel({
               onChange={(e) => setRuleCategoryId(e.target.value)}
               className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs outline-none"
             >
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
+              <CategorySelectOptions categories={categories} />
             </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="space-y-2 text-xs">
             <label className="inline-flex items-center gap-1.5 cursor-pointer">
               <input
                 type="checkbox"
                 checked={ruleRecurring}
                 onChange={(e) => setRuleRecurring(e.target.checked)}
               />
-              <span>Wiederkehrend (Fixkosten)</span>
+              <span>Als Fixkosten markieren (Wiederkehrend)</span>
             </label>
 
             {ruleRecurring && (
-              <div className="flex items-center gap-1.5">
-                <span className="text-[var(--text-muted)]">alle</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={365}
-                  value={ruleIntervalVal}
-                  onChange={(e) => setRuleIntervalVal(e.target.value)}
-                  className="w-16 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs tabular-nums"
-                />
-                <select
-                  value={ruleIntervalUnit}
-                  onChange={(e) =>
-                    setRuleIntervalUnit(
-                      e.target.value as "days" | "weeks" | "months" | "years"
-                    )
-                  }
-                  className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs"
-                >
-                  <option value="days">Tage</option>
-                  <option value="weeks">Wochen</option>
-                  <option value="months">Monate</option>
-                  <option value="years">Jahre</option>
-                </select>
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {RECURRENCE_PRESETS.map((preset) => {
+                    const active =
+                      !ruleCustomCycleOpen &&
+                      Number.parseInt(ruleIntervalVal, 10) === preset.value &&
+                      ruleIntervalUnit === preset.unit;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setRuleIntervalVal(String(preset.value));
+                          setRuleIntervalUnit(preset.unit);
+                          setRuleCustomCycleOpen(false);
+                        }}
+                        className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                          active
+                            ? "border-teal-600 bg-teal-600/10 text-teal-700 dark:text-teal-300"
+                            : "border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setRuleCustomCycleOpen(true)}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                      ruleCustomCycleOpen
+                        ? "border-teal-600 bg-teal-600/10 text-teal-700 dark:text-teal-300"
+                        : "border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]"
+                    }`}
+                  >
+                    Individuell
+                  </button>
+                </div>
+
+                {ruleCustomCycleOpen && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[var(--text-muted)]">Alle</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={ruleIntervalVal}
+                      onChange={(e) => setRuleIntervalVal(e.target.value)}
+                      className="w-16 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs tabular-nums"
+                    />
+                    <select
+                      value={ruleIntervalUnit}
+                      onChange={(e) =>
+                        setRuleIntervalUnit(e.target.value as RecurrenceUnit)
+                      }
+                      className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs"
+                    >
+                      <option value="days">Tage</option>
+                      <option value="weeks">Wochen</option>
+                      <option value="months">Monate</option>
+                      <option value="years">Jahre</option>
+                    </select>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -524,6 +655,11 @@ export function SettingsPanel({
                     <span className="font-mono font-medium">
                       {r.matchPattern}
                     </span>
+                    {r.normalizedMerchant && (
+                      <span className="text-[var(--text)] ml-1.5">
+                        ({r.normalizedMerchant})
+                      </span>
+                    )}
                     <span className="text-[var(--text-muted)] ml-2">
                       → {cat?.name ?? "Keine Kategorie"} ·{" "}
                       {formatRecurrenceLabel(
@@ -544,6 +680,8 @@ export function SettingsPanel({
                 </div>
               );
             })}
+          </div>
+        )}
           </div>
         )}
       </section>
@@ -591,6 +729,17 @@ export function SettingsPanel({
             <option value="trade_republic">Standardkonto: Trade Republic</option>
             <option value="paypal">Standardkonto: PayPal</option>
           </select>
+
+          <label className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+            <span>Bis Monat (optional):</span>
+            <input
+              type="month"
+              value={excelMaxMonth}
+              onChange={(e) => setExcelMaxMonth(e.target.value)}
+              className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs"
+              title="Monate nach diesem Stichtag werden beim Excel-Import übersprungen (z. B. wenn ab Dezember echte Bankdaten vorliegen)"
+            />
+          </label>
 
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border)] px-3.5 py-2 text-xs font-medium hover:bg-[var(--surface-muted)]">
             <FileSpreadsheet className="h-4 w-4" />
@@ -662,6 +811,66 @@ export function SettingsPanel({
         {excelMsg && (
           <p className="text-xs text-teal-600 dark:text-teal-400">{excelMsg}</p>
         )}
+
+        {/* Excel-Import aufräumen (gegen Doppelbuchungen mit Bankdaten) */}
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold">
+                Doppelte Excel-Import-Buchungen aufräumen
+              </p>
+              <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                Entfernt ausschließlich Buchungen aus dem Excel-Import. Alle
+                normalen Kontobuchungen (N26, comdirect, PayPal, Trade Republic)
+                bleiben unverändert erhalten.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <select
+              value={cleanupScope}
+              onChange={(e) =>
+                setCleanupScope(e.target.value as "month" | "from_month")
+              }
+              className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs"
+            >
+              <option value="month">Nur ausgewählter Monat ({month})</option>
+              <option value="from_month">
+                Ab {month} (inkl. Folgemonate)
+              </option>
+            </select>
+
+            <button
+              type="button"
+              disabled={
+                busy || !cleanupPreview || cleanupPreview.excelTransactionCount === 0
+              }
+              onClick={handleExcelCleanup}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 text-white px-3.5 py-1.5 text-xs font-medium hover:bg-amber-700 disabled:opacity-40"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {cleanupPreview
+                ? `${cleanupPreview.excelTransactionCount} Excel-Buchung(en) entfernen`
+                : "Prüfe…"}
+            </button>
+          </div>
+
+          {cleanupPreview && (
+            <p className="text-xs text-[var(--text-muted)] tabular-nums">
+              Aktuell im Zeitraum: <strong>{cleanupPreview.excelTransactionCount}</strong>{" "}
+              Excel-Import-Buchung(en) ·{" "}
+              <strong>{cleanupPreview.otherTransactionCount}</strong> normale
+              Kontobuchung(en).
+            </p>
+          )}
+
+          {cleanupMsg && (
+            <p className="text-xs text-teal-600 dark:text-teal-400">
+              {cleanupMsg}
+            </p>
+          )}
+        </div>
       </section>
 
       {/* CSV & PDF Bank Statement Import */}

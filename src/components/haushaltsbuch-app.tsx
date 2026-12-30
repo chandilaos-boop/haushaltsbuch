@@ -19,6 +19,10 @@ import {
   Pencil,
   Trash2,
   AlertCircle,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Printer,
   Receipt,
   Repeat,
   X,
@@ -97,6 +101,13 @@ export function HaushaltsbuchApp() {
   const [filterCategory, setFilterCategory] = useState("");
   const [filterAccount, setFilterAccount] = useState("");
 
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportScope, setExportScope] = useState<"month" | "year" | "range">(
+    "month"
+  );
+  const [exportFrom, setExportFrom] = useState(() => `${getCurrentBerlinMonthKey()}-01`);
+  const [exportTo, setExportTo] = useState(() => new Date().toISOString().slice(0, 10));
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionDTO | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -142,8 +153,6 @@ export function HaushaltsbuchApp() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
-
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -154,6 +163,19 @@ export function HaushaltsbuchApp() {
       ) {
         return;
       }
+
+      // Cmd+T / Ctrl+T or plain T jumps back to the current month
+      if (
+        e.key.toLowerCase() === "t" &&
+        !e.altKey &&
+        !e.shiftKey
+      ) {
+        e.preventDefault();
+        setMonth(getCurrentBerlinMonthKey());
+        return;
+      }
+
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
 
       if (e.key === "ArrowLeft") {
         e.preventDefault();
@@ -445,6 +467,19 @@ export function HaushaltsbuchApp() {
                 </kbd>
                 <ChevronRight className="h-4 w-4" />
               </button>
+              {month !== getCurrentBerlinMonthKey() && (
+                <button
+                  type="button"
+                  onClick={() => setMonth(getCurrentBerlinMonthKey())}
+                  title="Zum aktuellen Monat (⌘T oder T)"
+                  className="inline-flex items-center gap-1 rounded-lg border border-teal-500/40 bg-teal-500/10 px-2 py-1 text-xs font-medium text-teal-700 dark:text-teal-300 hover:bg-teal-500/20 shrink-0"
+                >
+                  Heute
+                  <kbd className="hidden lg:inline font-sans text-[10px] opacity-70">
+                    ⌘T
+                  </kbd>
+                </button>
+              )}
             </div>
 
             {/* Right Controls: Sync status + Refresh + Theme + Mobile Add */}
@@ -852,7 +887,119 @@ export function HaushaltsbuchApp() {
                     </option>
                   ))}
                 </select>
+                <button
+                  type="button"
+                  onClick={() => setExportOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                    exportOpen
+                      ? "border-teal-600 bg-teal-600 text-white"
+                      : "border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)]"
+                  }`}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Export
+                </button>
               </div>
+
+              {exportOpen && (() => {
+                const selectedYear = month.slice(0, 4);
+                const buildExportUrl = (fmt: "csv" | "xlsx" | "print") => {
+                  const p = new URLSearchParams({ format: fmt });
+                  if (exportScope === "month") p.set("month", month);
+                  else if (exportScope === "year") p.set("year", selectedYear);
+                  else {
+                    if (exportFrom) p.set("from", exportFrom);
+                    if (exportTo) p.set("to", exportTo);
+                  }
+                  return `/api/export?${p.toString()}`;
+                };
+                return (
+                  <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-medium text-[var(--text-muted)]">
+                        Zeitraum:
+                      </span>
+                      <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/50 p-0.5 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setExportScope("month")}
+                          className={`rounded-lg px-2.5 py-1 font-medium capitalize ${
+                            exportScope === "month"
+                              ? "bg-[var(--surface)] shadow-xs text-[var(--text)]"
+                              : "text-[var(--text-muted)]"
+                          }`}
+                        >
+                          {formatBerlinMonthLabel(month)}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExportScope("year")}
+                          className={`rounded-lg px-2.5 py-1 font-medium ${
+                            exportScope === "year"
+                              ? "bg-[var(--surface)] shadow-xs text-[var(--text)]"
+                              : "text-[var(--text-muted)]"
+                          }`}
+                        >
+                          Ganzes Jahr {selectedYear}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExportScope("range")}
+                          className={`rounded-lg px-2.5 py-1 font-medium ${
+                            exportScope === "range"
+                              ? "bg-[var(--surface)] shadow-xs text-[var(--text)]"
+                              : "text-[var(--text-muted)]"
+                          }`}
+                        >
+                          Zeitraum
+                        </button>
+                      </div>
+                      {exportScope === "range" && (
+                        <div className="flex items-center gap-1.5 text-xs">
+                          <input
+                            type="date"
+                            value={exportFrom}
+                            onChange={(e) => setExportFrom(e.target.value)}
+                            className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs"
+                          />
+                          <span className="text-[var(--text-muted)]">bis</span>
+                          <input
+                            type="date"
+                            value={exportTo}
+                            onChange={(e) => setExportTo(e.target.value)}
+                            className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs"
+                          />
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <a
+                        href={buildExportUrl("print")}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--surface-muted)]"
+                      >
+                        <Printer className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+                        PDF
+                      </a>
+                      <a
+                        href={buildExportUrl("csv")}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--surface-muted)]"
+                      >
+                        <FileText className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+                        CSV
+                      </a>
+                      <a
+                        href={buildExportUrl("xlsx")}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--surface-muted)]"
+                      >
+                        <FileSpreadsheet className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+                        Excel (.xlsx)
+                      </a>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {transactions.length === 0 ? (
                 <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)]">

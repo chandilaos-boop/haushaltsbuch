@@ -11,7 +11,7 @@ import {
   Repeat,
   X,
 } from "lucide-react";
-import { formatCents } from "@/lib/finance/money";
+import { formatCents, parseUserAmountToCents } from "@/lib/finance/money";
 import { formatRecurrenceLabel } from "@/lib/finance/merchant-rules";
 import {
   formatBerlinDateGroupLabel,
@@ -64,6 +64,7 @@ interface RecurringItemDTO {
   ruleId: string | null;
   matchPattern: string;
   activeUntilMonth: string | null;
+  priceChanges: Array<{ effectiveFromMonth: string; amountCents: number }>;
   latestTransactionId: string | null;
 }
 
@@ -135,6 +136,11 @@ export function RecurringPanel({
     "days" | "weeks" | "months" | "years"
   >("months");
   const [editActiveUntilMonth, setEditActiveUntilMonth] = useState("");
+  const [editPriceChanges, setEditPriceChanges] = useState<
+    Array<{ effectiveFromMonth: string; amountCents: number }>
+  >([]);
+  const [newPriceMonth, setNewPriceMonth] = useState("");
+  const [newPriceAmount, setNewPriceAmount] = useState("");
   const [editSaving, setEditSaving] = useState(false);
   const [confirmRemoveRecurring, setConfirmRemoveRecurring] = useState(false);
 
@@ -168,6 +174,32 @@ export function RecurringPanel({
     void load();
   }, [load, refreshTick]);
 
+  // Keyboard shortcut: J or Cmd+J toggles between Month view and Jahresplan
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (editingItem || showAddRule) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (
+        (e.key.toLowerCase() === "j" && !e.altKey && !e.shiftKey) &&
+        (!e.metaKey && !e.ctrlKey || e.metaKey || e.ctrlKey)
+      ) {
+        e.preventDefault();
+        setViewMode((v) => (v === "month" ? "calendar" : "month"));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editingItem, showAddRule]);
+
   function openEditModal(item: RecurringItemDTO) {
     setEditingItem(item);
     setEditName(item.merchant);
@@ -175,7 +207,27 @@ export function RecurringPanel({
     setEditIntervalValue(String(item.recurrenceIntervalValue || 1));
     setEditIntervalUnit(item.recurrenceIntervalUnit || "months");
     setEditActiveUntilMonth(item.activeUntilMonth ?? "");
+    setEditPriceChanges(item.priceChanges ?? []);
+    setNewPriceMonth("");
+    setNewPriceAmount("");
     setConfirmRemoveRecurring(false);
+  }
+
+  function handleAddPriceChange() {
+    if (!/^\d{4}-\d{2}$/.test(newPriceMonth.trim())) return;
+    const cents = parseUserAmountToCents(newPriceAmount);
+    if (!cents || cents <= 0) return;
+    setEditPriceChanges((prev) => {
+      const filtered = prev.filter(
+        (p) => p.effectiveFromMonth !== newPriceMonth.trim()
+      );
+      return [
+        ...filtered,
+        { effectiveFromMonth: newPriceMonth.trim(), amountCents: cents },
+      ].sort((a, b) => a.effectiveFromMonth.localeCompare(b.effectiveFromMonth));
+    });
+    setNewPriceMonth("");
+    setNewPriceAmount("");
   }
 
   async function handleSaveEdit(e: React.FormEvent) {
@@ -202,6 +254,7 @@ export function RecurringPanel({
           recurrenceIntervalValue: parsedInterval,
           recurrenceIntervalUnit: editIntervalUnit,
           activeUntilMonth: endMonth,
+          priceChanges: editPriceChanges,
           applyToExisting: false,
         }),
       });
@@ -358,6 +411,7 @@ export function RecurringPanel({
             <button
               type="button"
               onClick={() => setViewMode("calendar")}
+              title="Zwischen Monatsansicht und Jahresplan wechseln (Taste J oder ⌘J)"
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                 viewMode === "calendar"
                   ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
@@ -366,6 +420,9 @@ export function RecurringPanel({
             >
               <CalendarDays className="h-3.5 w-3.5" />
               Jahresplan {data?.year ?? ""}
+              <kbd className="hidden sm:inline font-sans text-[10px] opacity-60">
+                J
+              </kbd>
             </button>
           </div>
           <button
@@ -567,14 +624,14 @@ export function RecurringPanel({
                 <div className="flex items-center gap-3">
                   <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
                     <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                    Gebucht
+                    Grün = bereits gebucht
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-amber-400" />
-                    Geplant / Fällig
+                    <span className="h-2 w-2 rounded-full bg-slate-400" />
+                    Grau = geplant (noch nicht gebucht)
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    — Nicht fällig
+                    — = nicht fällig
                   </span>
                 </div>
               </div>
@@ -986,6 +1043,69 @@ export function RecurringPanel({
                   Alle Monate bis einschließlich Endmonat bleiben unverändert in
                   deinen Auswertungen. Ab dem Folgemonat wird der Posten nicht
                   mehr eingeplant.
+                </p>
+              </div>
+
+              {/* Price Changes */}
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/40 p-3 space-y-2">
+                <span className="block text-xs font-medium text-[var(--text)]">
+                  Preisänderung ab Monat (optional)
+                </span>
+                {editPriceChanges.length > 0 && (
+                  <div className="space-y-1">
+                    {editPriceChanges.map((pc) => (
+                      <div
+                        key={pc.effectiveFromMonth}
+                        className="flex items-center justify-between rounded-lg bg-[var(--surface)] border border-[var(--border)] px-2.5 py-1.5 text-xs tabular-nums"
+                      >
+                        <span>
+                          Ab <strong>{pc.effectiveFromMonth}</strong>:{" "}
+                          {formatCents(pc.amountCents)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditPriceChanges((prev) =>
+                              prev.filter(
+                                (p) =>
+                                  p.effectiveFromMonth !== pc.effectiveFromMonth
+                              )
+                            )
+                          }
+                          className="text-[var(--text-muted)] hover:text-red-600"
+                          aria-label="Preisänderung entfernen"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="month"
+                    value={newPriceMonth}
+                    onChange={(e) => setNewPriceMonth(e.target.value)}
+                    className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-xs"
+                  />
+                  <input
+                    type="text"
+                    placeholder="z. B. 24,99"
+                    value={newPriceAmount}
+                    onChange={(e) => setNewPriceAmount(e.target.value)}
+                    className="w-24 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-xs tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddPriceChange}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--surface-muted)]"
+                  >
+                    +
+                  </button>
+                </div>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Für künftige geplante Monate ab diesem Monat gilt der neue
+                  Preis; vergangene Buchungen bleiben unverändert.
                 </p>
               </div>
 

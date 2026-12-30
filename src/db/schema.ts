@@ -180,6 +180,10 @@ export const merchantRules = pgTable(
     recurrenceIntervalValue: integer("recurrence_interval_value"),
     recurrenceIntervalUnit: text("recurrence_interval_unit"), // days | weeks | months | years
     activeUntilMonth: text("active_until_month"), // optional YYYY-MM (inclusive end month, keeps history intact)
+    priceChanges: jsonb("price_changes")
+      .$type<Array<{ effectiveFromMonth: string; amountCents: number }>>()
+      .notNull()
+      .default([]),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

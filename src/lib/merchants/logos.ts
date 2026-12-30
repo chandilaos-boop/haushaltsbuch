@@ -17,7 +17,8 @@ export type CustomLogoId =
   | "stadt-kassel"
   | "dartson"
   | "huk24"
-  | "wgv";
+  | "wgv"
+  | "grokbot";
 
 export const CUSTOM_LOGO_PATHS: Record<
   CustomLogoId,
@@ -32,6 +33,7 @@ export const CUSTOM_LOGO_PATHS: Record<
   "crunchy-kebab": { src: "/logos/crunchy-kebab.png", fit: "cover" },
   "kassel-huskies": { src: "/logos/kassel-huskies.png", fit: "contain" },
   cursor: { src: "/logos/cursor.png", fit: "contain" },
+  grokbot: { src: "/logos/grokbot.png", fit: "cover" },
   claude: { src: "/logos/claude.png", fit: "contain" },
   "amazon-prime": { src: "/logos/amazon-prime.svg", fit: "cover" },
   youtube: { src: "/logos/youtube.svg", fit: "cover" },
@@ -134,7 +136,8 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "Microsoft", domain: "microsoft.com", patterns: ["microsoft", "xbox", "office 365", "msft"] },
   { brand: "OpenAI", domain: "openai.com", patterns: ["openai", "chatgpt"] },
   { brand: "Claude", customIcon: "claude", patterns: ["anthropic", "claude.ai", "claude pro", "claude"], bgColor: "#ffffff" },
-  { brand: "Cursor", customIcon: "cursor", patterns: ["cursor", "cursor.sh", "cursor.com", "anysphere", "grokbot"], bgColor: "#ffffff" },
+  { brand: "Cursor", customIcon: "cursor", patterns: ["cursor", "cursor.sh", "cursor.com", "anysphere"], bgColor: "#ffffff" },
+  { brand: "Grokbot", customIcon: "grokbot", patterns: ["grokbot"], bgColor: "#111111" },
   { brand: "DartsOn", customIcon: "dartson", patterns: ["dartson", "darts on", "dart app", "dart-app", "dartapp", "darts", "dart"], bgColor: "#ef4444" },
   { brand: "HPhV", customIcon: "hphv", patterns: ["hphv", "philologenverband", "mitgliedschaft hphv"], bgColor: "#ffffff" },
   { brand: "GoodNotes", domain: "goodnotes.com", patterns: ["goodnotes"] },

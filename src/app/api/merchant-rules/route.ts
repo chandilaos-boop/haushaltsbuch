@@ -22,6 +22,14 @@ const createRuleSchema = z.object({
     .regex(/^\d{4}-\d{2}$/)
     .nullable()
     .optional(),
+  priceChanges: z
+    .array(
+      z.object({
+        effectiveFromMonth: z.string().regex(/^\d{4}-\d{2}$/),
+        amountCents: z.number().int().positive(),
+      })
+    )
+    .optional(),
   applyToExisting: z.boolean().optional().default(false),
 });
 
@@ -66,6 +74,12 @@ export async function POST(request: Request) {
     parsed.data.activeUntilMonth === undefined
       ? undefined
       : parsed.data.activeUntilMonth;
+  const priceChanges =
+    parsed.data.priceChanges === undefined
+      ? undefined
+      : [...parsed.data.priceChanges].sort((a, b) =>
+          a.effectiveFromMonth.localeCompare(b.effectiveFromMonth)
+        );
 
   const existing = await db
     .select()
@@ -85,6 +99,7 @@ export async function POST(request: Request) {
         recurrenceIntervalValue: intervalValue,
         recurrenceIntervalUnit: intervalUnit,
         ...(activeUntilMonth !== undefined ? { activeUntilMonth } : {}),
+        ...(priceChanges !== undefined ? { priceChanges } : {}),
         updatedAt: new Date(),
       })
       .where(eq(merchantRules.id, existing[0].id))
@@ -103,6 +118,7 @@ export async function POST(request: Request) {
         recurrenceIntervalValue: intervalValue,
         recurrenceIntervalUnit: intervalUnit,
         activeUntilMonth: activeUntilMonth ?? null,
+        priceChanges: priceChanges ?? [],
       })
       .returning();
     savedRule = created;

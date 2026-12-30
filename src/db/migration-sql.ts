@@ -138,4 +138,7 @@ CREATE INDEX IF NOT EXISTS "transaction_receipts_tx_idx" ON "transaction_receipt
 
 -- Migration 0003: Laufzeitende (active_until_month) für befristete / gekündigte Fixkosten
 ALTER TABLE "merchant_rules" ADD COLUMN IF NOT EXISTS "active_until_month" text;
+
+-- Migration 0004: Geplante Preisänderungen (price_changes) ab einem bestimmten Monat
+ALTER TABLE "merchant_rules" ADD COLUMN IF NOT EXISTS "price_changes" jsonb DEFAULT '[]'::jsonb NOT NULL;
 `;

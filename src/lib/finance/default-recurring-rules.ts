@@ -16,7 +16,7 @@ export interface DefaultMerchantRuleSeed {
   activeUntilMonth?: string | null;
 }
 
-export const DEFAULT_RULES_VERSION = 7;
+export const DEFAULT_RULES_VERSION = 8;
 
 export const FIXED_COST_CATEGORY_IDS = [
   "cat_wohnen",
