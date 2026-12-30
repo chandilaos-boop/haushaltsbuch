@@ -191,6 +191,30 @@ export async function syncDefaultMerchantRules(
         }
       } else if (
         merchantLower.includes("apple.com/bill") &&
+        tx.amountCents === 699
+      ) {
+        // 6,99 € via Apple.com/Bill is Todoist (monthly, avoids duplicate with Excel "Todoist 7,00 €")
+        if (!overrides.has("merchant") && tx.merchant !== "Todoist") {
+          updates.merchant = "Todoist";
+          changed = true;
+        }
+        if (!overrides.has("categoryId") && tx.categoryId !== "cat_abos") {
+          updates.categoryId = "cat_abos";
+          changed = true;
+        }
+        if (
+          !overrides.has("isRecurring") &&
+          (!tx.isRecurring ||
+            tx.recurrenceIntervalValue !== 1 ||
+            tx.recurrenceIntervalUnit !== "months")
+        ) {
+          updates.isRecurring = true;
+          updates.recurrenceIntervalValue = 1;
+          updates.recurrenceIntervalUnit = "months";
+          changed = true;
+        }
+      } else if (
+        merchantLower.includes("apple.com/bill") &&
         tx.amountCents === 1300
       ) {
         // 13,00 € via Apple.com/Bill is GoodNotes (yearly)

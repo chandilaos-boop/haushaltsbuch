@@ -14,7 +14,7 @@ export interface DefaultMerchantRuleSeed {
   defaultAmountCents?: number;
 }
 
-export const DEFAULT_RULES_VERSION = 5;
+export const DEFAULT_RULES_VERSION = 6;
 
 export const FIXED_COST_CATEGORY_IDS = [
   "cat_wohnen",
