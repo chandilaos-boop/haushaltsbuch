@@ -169,6 +169,13 @@ export function MerchantAvatar({
     >
       {showCustom && brand?.customIcon === "ulenspiegel" ? (
         <UlenspiegelLogo />
+      ) : showCustom && brand?.customIcon === "land-hessen" ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src="/logos/land-hessen.png"
+          alt="Land Hessen"
+          className="h-full w-full object-contain"
+        />
       ) : showRemoteLogo && brand?.domain ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img

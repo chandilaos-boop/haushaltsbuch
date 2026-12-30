@@ -25,6 +25,7 @@ describe("Händler-Logo-Zuordnung", () => {
     expect(resolveMerchantBrand("Qick")?.domain).toBe("qickscooters.com");
     expect(resolveMerchantBrand("KVG Kassel")?.domain).toBe("kvg.de");
     expect(resolveMerchantBrand("Ulenspiegel")?.customIcon).toBe("ulenspiegel");
+    expect(resolveMerchantBrand("Land Hessen")?.customIcon).toBe("land-hessen");
     expect(resolveMerchantBrand("EC Kassel Huskies")?.domain).toBe("kassel-huskies.de");
     expect(resolveMerchantBrand("Nordhessen Arena Kassel")?.domain).toBe("probonio-arena.de");
     expect(resolveMerchantBrand("freenet Mobilfunk")?.domain).toBe("freenet.de");
@@ -38,6 +39,13 @@ describe("Händler-Logo-Zuordnung", () => {
   it("verhindert Fehlzuordnungen bei kurzen Kürzeln und lokalen Händlern", () => {
     expect(resolveMerchantBrand("Bäckerei Nordmann")).toBeNull();
     expect(resolveMerchantBrand("Admin Services")).toBeNull();
+    expect(resolveMerchantBrand("Competence Center Berlin")).toBeNull();
+    expect(resolveMerchantBrand("E-Center Kassel")?.brand).toBe("EDEKA");
+    expect(
+      resolveMerchantBrand(
+        "Du hast 2.000,00 € von Hessisches Competence Center fur Neue Verwaltungssteuerun"
+      )?.brand
+    ).toBe("Land Hessen");
     expect(resolveMerchantBrand("Completed: Jan-Hendrik Pfleging")).toBeNull();
   });
 

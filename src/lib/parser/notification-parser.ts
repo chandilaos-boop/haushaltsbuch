@@ -56,6 +56,11 @@ const NOISE_PATTERNS: Array<{ re: RegExp; reason: string }> = [
   },
 ];
 
+// Announcements of future direct debits, e.g. N26 "Bevorstehende Abbuchung | Dein Konto
+// wird am 04 Jan. 2027 mit 339,86 € belastet für die Zahlung an ...". No money has moved yet.
+const UPCOMING_DEBIT_RE =
+  /\b(?:bevorstehende[rn]?\s+(?:abbuchung|lastschrift|zahlung|belastung)(?:en)?|konto\s+wird\s+(?:am|in|morgen|heute|demnächst)\b.{0,80}?\bbelastet)\b/is;
+
 const PENDING_CARD_RE =
   /\b(vormerkung|vorgemerkt|kartenreservierung|reserviert|autorisierung|authori[sz]ed|pending)\b/i;
 
@@ -114,7 +119,7 @@ export function suggestCategoryId(
   const hay = `${merchant} ${text}`.toLowerCase();
 
   if (type === "income") {
-    if (/\b(gehalt|lohn|bezüge|landesamt|lehrkräfte|arbeitgeber|besoldung)\b/i.test(hay)) {
+    if (/\b(gehalt|lohn|bezüge|landesamt|lehrkräfte|arbeitgeber|besoldung|land\s+hessen|hessisches\s+competence\s+center)\b/i.test(hay)) {
       return "cat_gehalt";
     }
     if (/\b(nachhilfe|ruppel)\b/i.test(hay)) {
@@ -209,6 +214,8 @@ export function suggestCategoryId(
 }
 
 function cleanMerchant(raw: string): string {
+  // Payroll office of the state of Hesse
+  if (/\bhessisches\s+competence\s+center\b/i.test(raw)) return "Land Hessen";
   return raw
     .replace(/^PAYPAL\s*\*/i, "PayPal: ")
     .replace(/\s+/g, " ")
@@ -225,7 +232,7 @@ function extractMerchant(
   const patterns = [
     /\b(?:bei|at)\s+([A-Za-zÄÖÜäöüß0-9&*.'\/\- ]{2,50}?)(?:\s+(?:war|wurde|ist|bezahlt|ausgegeben|abgebucht|vorgemerkt|reserviert|mit|am|für)\b|[.,;!?](?:\s|$)|$)/i,
     /\b(?:an|to)\s+([A-Za-zÄÖÜäöüß0-9&*.'\/\- ]{2,50}?)(?:\s+(?:war|wurde|ist|gesendet|bezahlt|überwiesen|für)\b|[.,;!?](?:\s|$)|$)/i,
-    /\b(?:von|from)\s+([A-Za-zÄÖÜäöüß0-9&*.'\/\- ]{2,50}?)(?:\s+(?:war|wurde|ist|erhalten|eingegangen|erstattet|zurückerhalten)\b|[.,;!?](?:\s|$)|$)/i,
+    /\b(?:von|from)\s+([A-Za-zÄÖÜäöüß0-9&*.'\/\- ]{2,80}?)(?:\s+(?:war|wurde|ist|erhalten|eingegangen|erstattet|zurückerhalten)\b|[.,;!?](?:\s|$)|$)/i,
   ];
 
   // Check title and body individually first so a title like "Ihr Einkauf bei Google"
@@ -347,6 +354,14 @@ export function parseNotification(input: NotificationParseInput): ParsedOutcome 
         provider,
       };
     }
+  }
+
+  if (UPCOMING_DEBIT_RE.test(combined)) {
+    return {
+      status: "ignored",
+      reason: "Vorankündigung einer Abbuchung (noch nicht gebucht)",
+      provider,
+    };
   }
 
   // 2. Extract monetary amounts strictly (never guess!)

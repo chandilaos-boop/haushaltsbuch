@@ -346,4 +346,42 @@ describe("Markdown-Reader & Provider-Parser", () => {
       type: "income",
     });
   });
+
+  it("ignoriert Vorankündigungen von Lastschriften, aber nicht die tatsächliche Abbuchung", () => {
+    const read = parseNotificationsMarkdown(
+      [
+        "- **30.12.2026, 10:42** (N26): Bevorstehende Abbuchung | Dein Konto wird am 04 Jan. 2027 mit 339,86 € belastet für die Zahlung an KREDITANSTALT FUER WIEDERAUFBAU.",
+        "- **21.12.2026, 09:33** (N26): Dein Konto wird am 23 Dez. 2026 mit 19,99 € belastet für die Zahlung an freenet DLS GmbH.",
+        "- **28.12.2026, 12:08** (): N26 Dein Konto wird am 29 Dez. 2026 mit 5,00 € belastet für die Zahlung an PayPal Europe S.a.r.l. et Cie S.C.A.",
+        "- **04.01.2027, 08:00** (N26): Lastschrift | Dein Konto wurde mit 339,86 € belastet für die Zahlung an KREDITANSTALT FUER WIEDERAUFBAU.",
+      ].join("\n")
+    );
+    expect(read.entries).toHaveLength(4);
+
+    for (const entry of read.entries.slice(0, 3)) {
+      expect(parseNotification(entry)).toMatchObject({
+        status: "ignored",
+        provider: "n26",
+        reason: "Vorankündigung einer Abbuchung (noch nicht gebucht)",
+      });
+    }
+    expect(parseNotification(read.entries[3])).toMatchObject({
+      status: "parsed",
+      type: "expense",
+      amountCents: 33986,
+    });
+  });
+
+  it("erkennt das Gehalt vom Land Hessen", () => {
+    const read = parseNotificationsMarkdown(
+      "- **30.12.2026, 09:04** (N26): N26 | Du hast 2.000,00 € von Hessisches Competence Center fur Neue Verwaltungssteuerung erhalten."
+    );
+    expect(parseNotification(read.entries[0])).toMatchObject({
+      status: "parsed",
+      type: "income",
+      amountCents: 200000,
+      merchant: "Land Hessen",
+      categoryId: "cat_gehalt",
+    });
+  });
 });

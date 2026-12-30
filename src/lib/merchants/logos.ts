@@ -1,8 +1,8 @@
 export interface MerchantBrandMatch {
   brand: string;
   domain?: string;
-  /** Built-in custom SVG logo identifier (e.g. for local places without a domain logo). */
-  customIcon?: "ulenspiegel";
+  /** Built-in custom logo identifier (e.g. for local places without a domain logo). */
+  customIcon?: "ulenspiegel" | "land-hessen";
   /** Optional background color behind the logo for contrast (defaults to white). */
   bgColor?: string;
 }
@@ -10,7 +10,7 @@ export interface MerchantBrandMatch {
 interface BrandRule {
   brand: string;
   domain?: string;
-  customIcon?: "ulenspiegel";
+  customIcon?: "ulenspiegel" | "land-hessen";
   patterns: string[];
   bgColor?: string;
 }
@@ -237,6 +237,9 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "Octopus Energy", domain: "octopusenergy.de", patterns: ["octopus energy"] },
   { brand: "Tibber", domain: "tibber.com", patterns: ["tibber"] },
   { brand: "Rundfunkbeitrag", domain: "rundfunkbeitrag.de", patterns: ["rundfunkbeitrag", "ard zdf", "beitragsservice"] },
+
+  // --- Arbeitgeber & Behörden ---
+  { brand: "Land Hessen", customIcon: "land-hessen", bgColor: "#f0f7ff", patterns: ["land hessen", "hessisches competence center"] },
 ];
 
 const EXPLICIT_DOMAIN_RE =
@@ -279,8 +282,9 @@ export function resolveMerchantBrand(
     for (const pat of rule.patterns) {
       const p = pat.toLowerCase().trim();
       if (!p) continue;
-      // Short patterns (<= 3 chars like "dm", "kfc", "aok", "obi", "n26", "dkb", "dhl", "ups", "dpd")
-      // require word boundaries so "dm" does not match "admin" or "nordmann".
+      // All patterns must start at a word boundary so "e center" does not match
+      // "Competence Center". Short patterns (<= 3 chars like "dm", "kfc", "aok", "obi", "n26", "dkb", "dhl", "ups", "dpd")
+      // also require a trailing boundary so "dm" does not match "admin" or "nordmann".
       const endsWithSeparator = /[^a-z0-9äöüß]$/.test(p);
       const matched =
         p.length <= 4
@@ -288,7 +292,7 @@ export function resolveMerchantBrand(
               `(^|[^a-z0-9äöüß])${escapeRegExp(p)}${endsWithSeparator ? "" : "([^a-z0-9äöüß]|$)"}`,
               "i"
             ).test(hay)
-          : hay.includes(p);
+          : new RegExp(`(^|[^a-z0-9äöüß])${escapeRegExp(p)}`, "i").test(hay);
 
       if (matched) {
         const score = p.length;
