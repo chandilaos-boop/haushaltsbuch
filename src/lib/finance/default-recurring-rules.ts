@@ -14,7 +14,7 @@ export interface DefaultMerchantRuleSeed {
   defaultAmountCents?: number;
 }
 
-export const DEFAULT_RULES_VERSION = 4;
+export const DEFAULT_RULES_VERSION = 5;
 
 export const FIXED_COST_CATEGORY_IDS = [
   "cat_wohnen",
@@ -232,7 +232,7 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
   },
   {
     matchPattern: "cursor",
-    normalizedMerchant: "Cursor",
+    normalizedMerchant: "Grokbot",
     categoryId: "cat_abos",
     isRecurring: true,
     recurrenceIntervalValue: 1,
@@ -240,7 +240,7 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
   },
   {
     matchPattern: "anysphere",
-    normalizedMerchant: "Cursor",
+    normalizedMerchant: "Grokbot",
     categoryId: "cat_abos",
     isRecurring: true,
     recurrenceIntervalValue: 1,
@@ -248,7 +248,7 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
   },
   {
     matchPattern: "grokbot",
-    normalizedMerchant: "Cursor",
+    normalizedMerchant: "Grokbot",
     categoryId: "cat_abos",
     isRecurring: true,
     recurrenceIntervalValue: 1,

@@ -433,6 +433,88 @@ export async function syncDefaultMerchantRules(
         deduplicatedExcelRowsCount++;
       }
     }
+
+    // Replace Excel monthly placeholder rows for yearly Posteo (1,00 €/Mo -> 12,00 € on 2026-05-21 via PayPal)
+    // and Hochschulsport Mitgliedschaft (2,50 €/Mo -> 50,00 € on 2026-03-03).
+    const postCleanTxs = await db.select().from(transactions);
+
+    const excelPosteoPlaceholders = postCleanTxs.filter(
+      (tx) =>
+        tx.accountId === "acc_other" &&
+        tx.merchant.trim().toLowerCase() === "posteo" &&
+        tx.amountCents === 100
+    );
+    if (excelPosteoPlaceholders.length > 0) {
+      for (const tx of excelPosteoPlaceholders) {
+        await db.delete(transactions).where(eq(transactions.id, tx.id));
+        deduplicatedExcelRowsCount++;
+      }
+    }
+    const hasPosteoYearly2026 = postCleanTxs.some(
+      (tx) =>
+        tx.merchant.trim().toLowerCase() === "posteo" &&
+        tx.amountCents >= 1000 &&
+        getBerlinMonthKey(tx.occurredAt) === "2026-05"
+    );
+    if (!hasPosteoYearly2026) {
+      await db.insert(transactions).values({
+        id: `tx_${crypto.randomUUID()}`,
+        occurredAt: new Date("2026-05-21T10:00:00.000Z"),
+        amountCents: 1200,
+        currency: "EUR",
+        type: "expense",
+        merchant: "Posteo",
+        note: "Jahresabrechnung Posteo (PayPal)",
+        categoryId: "cat_abos",
+        accountId: "acc_paypal",
+        status: "confirmed",
+        isManual: false,
+        manualOverrideFields: [],
+        isRecurring: true,
+        recurrenceIntervalValue: 1,
+        recurrenceIntervalUnit: "years",
+        isDemo: false,
+      });
+    }
+
+    const excelHochschulsportPlaceholders = postCleanTxs.filter(
+      (tx) =>
+        tx.accountId === "acc_other" &&
+        tx.merchant.trim().toLowerCase().includes("hochschulsport") &&
+        tx.amountCents <= 300
+    );
+    if (excelHochschulsportPlaceholders.length > 0) {
+      for (const tx of excelHochschulsportPlaceholders) {
+        await db.delete(transactions).where(eq(transactions.id, tx.id));
+        deduplicatedExcelRowsCount++;
+      }
+    }
+    const hasHochschulsportYearly2026 = postCleanTxs.some(
+      (tx) =>
+        tx.merchant.trim().toLowerCase().includes("hochschulsport") &&
+        tx.amountCents === 5000 &&
+        getBerlinMonthKey(tx.occurredAt) === "2026-03"
+    );
+    if (!hasHochschulsportYearly2026) {
+      await db.insert(transactions).values({
+        id: `tx_${crypto.randomUUID()}`,
+        occurredAt: new Date("2026-03-03T10:00:00.000Z"),
+        amountCents: 5000,
+        currency: "EUR",
+        type: "expense",
+        merchant: "Hochschulsport Mitgliedschaft",
+        note: "Jahresbeitrag Hochschulsport Uni Kassel",
+        categoryId: "cat_sport",
+        accountId: "acc_n26",
+        status: "confirmed",
+        isManual: false,
+        manualOverrideFields: [],
+        isRecurring: true,
+        recurrenceIntervalValue: 1,
+        recurrenceIntervalUnit: "years",
+        isDemo: false,
+      });
+    }
   }
 
   return {
