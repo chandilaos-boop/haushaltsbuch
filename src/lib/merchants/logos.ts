@@ -10,7 +10,12 @@ export type CustomLogoId =
   | "cursor"
   | "claude"
   | "amazon-prime"
-  | "youtube";
+  | "youtube"
+  | "studierendenwerk-kassel"
+  | "kfw"
+  | "hphv"
+  | "stadt-kassel"
+  | "dartson";
 
 export const CUSTOM_LOGO_PATHS: Record<
   CustomLogoId,
@@ -25,9 +30,17 @@ export const CUSTOM_LOGO_PATHS: Record<
   "crunchy-kebab": { src: "/logos/crunchy-kebab.png", fit: "cover" },
   "kassel-huskies": { src: "/logos/kassel-huskies.png", fit: "contain" },
   cursor: { src: "/logos/cursor.png", fit: "contain" },
-  claude: { src: "/logos/claude.svg", fit: "cover" },
+  claude: { src: "/logos/claude.png", fit: "contain" },
   "amazon-prime": { src: "/logos/amazon-prime.svg", fit: "cover" },
   youtube: { src: "/logos/youtube.svg", fit: "cover" },
+  "studierendenwerk-kassel": {
+    src: "/logos/studierendenwerk-kassel.png",
+    fit: "contain",
+  },
+  kfw: { src: "/logos/kfw.png", fit: "contain" },
+  hphv: { src: "/logos/hphv.png", fit: "contain" },
+  "stadt-kassel": { src: "/logos/stadt-kassel.png", fit: "contain" },
+  dartson: { src: "/logos/dartson.png", fit: "cover" },
 };
 
 export interface MerchantBrandMatch {
@@ -116,8 +129,10 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "Google", domain: "google.com", patterns: ["google", "g.co"] },
   { brand: "Microsoft", domain: "microsoft.com", patterns: ["microsoft", "xbox", "office 365", "msft"] },
   { brand: "OpenAI", domain: "openai.com", patterns: ["openai", "chatgpt"] },
-  { brand: "Claude", customIcon: "claude", patterns: ["anthropic", "claude.ai", "claude pro", "claude"], bgColor: "#d9534f" },
+  { brand: "Claude", customIcon: "claude", patterns: ["anthropic", "claude.ai", "claude pro", "claude"], bgColor: "#ffffff" },
   { brand: "Cursor", customIcon: "cursor", patterns: ["cursor", "cursor.sh", "cursor.com", "anysphere", "grokbot"], bgColor: "#ffffff" },
+  { brand: "DartsOn", customIcon: "dartson", patterns: ["dartson", "darts on"], bgColor: "#ef4444" },
+  { brand: "HPhV", customIcon: "hphv", patterns: ["hphv", "philologenverband", "mitgliedschaft hphv"], bgColor: "#ffffff" },
   { brand: "GoodNotes", domain: "goodnotes.com", patterns: ["goodnotes"] },
   { brand: "Classroomscreen", domain: "classroomscreen.com", patterns: ["classroomscreen"] },
   { brand: "Posteo", domain: "posteo.de", patterns: ["posteo"] },
@@ -287,7 +302,10 @@ const BRAND_RULES: BrandRule[] = [
     ],
     bgColor: "#ffffff",
   },
-  { brand: "Universität Kassel", domain: "uni-kassel.de", patterns: ["universität kassel", "universitaet kassel", "uni kassel", "uni-kassel", "studierendenwerk kassel"] },
+  { brand: "KfW", customIcon: "kfw", patterns: ["kfw", "kfw studienkredit"], bgColor: "#ffffff" },
+  { brand: "Studierendenwerk Kassel", customIcon: "studierendenwerk-kassel", patterns: ["studierendenwerk", "studierendenwerk kassel", "studierendenwerk darlehen"], bgColor: "#ffffff" },
+  { brand: "Stadt Kassel", customIcon: "stadt-kassel", patterns: ["stadtbibliothek", "stadt kassel"], bgColor: "#ffffff" },
+  { brand: "Universität Kassel", domain: "uni-kassel.de", patterns: ["universität kassel", "universitaet kassel", "uni kassel", "uni-kassel", "hochschulsport"] },
   { brand: "McFIT", domain: "mcfit.com", patterns: ["mcfit", "rsg group"] },
   { brand: "FitX", domain: "fitx.de", patterns: ["fitx"] },
   { brand: "Urban Sports Club", domain: "urbansportsclub.com", patterns: ["urban sports", "urbansportsclub"] },

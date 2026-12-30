@@ -105,7 +105,7 @@ export async function POST(request: Request) {
 
         const merchantLower = tx.merchant.trim().toLowerCase();
 
-        // Special case: Apple Developer Account (98,99 € on apple.com/bill, yearly)
+        // Special case: Apple.com/Bill amount-based mapping
         if (
           merchantLower.includes("apple.com/bill") &&
           tx.amountCents === 9899
@@ -127,6 +127,30 @@ export async function POST(request: Request) {
             updates.isRecurring = true;
             updates.recurrenceIntervalValue = 1;
             updates.recurrenceIntervalUnit = "years";
+            changed = true;
+          }
+        } else if (
+          merchantLower.includes("apple.com/bill") &&
+          tx.amountCents === 999
+        ) {
+          // 9,99 € on Apple.com/Bill is iCloud+ (avoids duplicate with Excel "iCloud" row)
+          if (!overrides.has("merchant") && tx.merchant !== "iCloud") {
+            updates.merchant = "iCloud";
+            changed = true;
+          }
+          if (!overrides.has("categoryId") && tx.categoryId !== "cat_abos") {
+            updates.categoryId = "cat_abos";
+            changed = true;
+          }
+          if (
+            !overrides.has("isRecurring") &&
+            (!tx.isRecurring ||
+              tx.recurrenceIntervalValue !== 1 ||
+              tx.recurrenceIntervalUnit !== "months")
+          ) {
+            updates.isRecurring = true;
+            updates.recurrenceIntervalValue = 1;
+            updates.recurrenceIntervalUnit = "months";
             changed = true;
           }
         } else if (

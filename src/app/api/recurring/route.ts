@@ -9,10 +9,17 @@ import {
   monthlyEquivalentCents,
 } from "@/lib/finance/merchant-rules";
 import {
+  getBerlinMonthKey,
   getBerlinMonthRange,
   getCurrentBerlinMonthKey,
 } from "@/lib/finance/timezone";
 import { isWealthBuildingType } from "@/lib/finance/transaction-types";
+
+export interface RecurringMonthCellDTO {
+  month: number; // 1..12
+  status: "booked" | "due" | "none";
+  amountCents: number;
+}
 
 export interface RecurringItemDTO {
   key: string;
@@ -27,7 +34,10 @@ export interface RecurringItemDTO {
   currency: string;
   latestOccurredAt: string | null;
   bookedInMonth: boolean;
+  dueInMonth: boolean;
+  dueMonths: number[];
   monthAmountCents: number;
+  monthSchedule: RecurringMonthCellDTO[];
   occurrenceCount: number;
   ruleId: string | null;
   latestTransactionId: string | null;
@@ -40,7 +50,34 @@ export interface RecurringCategoryGroupDTO {
   monthlyTotalCents: number;
   yearlyTotalCents: number;
   bookedThisMonthCents: number;
+  dueThisMonthCents: number;
   items: RecurringItemDTO[];
+}
+
+function computeDueMonths(
+  intervalValue: number,
+  intervalUnit: "days" | "weeks" | "months" | "years",
+  anchorMonth: number | null
+): number[] {
+  const val = intervalValue > 0 ? intervalValue : 1;
+  if (intervalUnit === "days" || intervalUnit === "weeks") {
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  }
+  if (intervalUnit === "months") {
+    if (val === 1) return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    if (!anchorMonth) return [];
+    const set = new Set<number>();
+    for (let m = 1; m <= 12; m++) {
+      if ((((m - anchorMonth) % val) + val) % val === 0) {
+        set.add(m);
+      }
+    }
+    return Array.from(set).sort((a, b) => a - b);
+  }
+  if (intervalUnit === "years") {
+    return anchorMonth ? [anchorMonth] : [];
+  }
+  return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 }
 
 export async function GET(request: Request) {
@@ -60,6 +97,8 @@ export async function GET(request: Request) {
     );
   }
 
+  const [selectedYear, selectedMonthNum] = month.split("-").map(Number);
+
   const db = await getDb();
   const [allCategories, allAccounts, allRules, allTxs] = await Promise.all([
     db.select().from(categories).orderBy(asc(categories.sortOrder)),
@@ -74,7 +113,6 @@ export async function GET(request: Request) {
 
   const categoryMap = new Map(allCategories.map((c) => [c.id, c]));
 
-  // Group recurring transactions (plus any expense in a Fixkosten category) by normalized merchant key.
   interface Bucket {
     key: string;
     merchant: string;
@@ -88,13 +126,13 @@ export async function GET(request: Request) {
     latestOccurredAt: Date | null;
     bookedInMonth: boolean;
     monthAmountCents: number;
+    bookedByMonthInYear: Map<number, number>;
     occurrenceCount: number;
     ruleId: string | null;
     latestTransactionId: string | null;
   }
 
   const buckets = new Map<string, Bucket>();
-
   const SIXTY_FIVE_DAYS_MS = 65 * 24 * 60 * 60 * 1000;
 
   for (const tx of allTxs) {
@@ -112,6 +150,8 @@ export async function GET(request: Request) {
 
     const inMonth =
       tx.occurredAt >= monthRange.startUtc && tx.occurredAt < monthRange.endUtc;
+    const txMonthKey = getBerlinMonthKey(tx.occurredAt);
+    const [txYear, txMonthNum] = txMonthKey.split("-").map(Number);
 
     const intervalValue =
       matchedRule?.recurrenceIntervalValue ??
@@ -123,8 +163,6 @@ export async function GET(request: Request) {
 
     const existing = buckets.get(bucketKey);
     if (!existing) {
-      // allTxs is sorted newest-first, so the first hit is the latest booking.
-      // Skip ended monthly items that have no active rule and haven't billed in >65 days.
       if (
         !matchedRule &&
         intervalUnit === "months" &&
@@ -132,6 +170,11 @@ export async function GET(request: Request) {
         monthRange.endUtc.getTime() - tx.occurredAt.getTime() > SIXTY_FIVE_DAYS_MS
       ) {
         continue;
+      }
+
+      const bookedByMonthInYear = new Map<number, number>();
+      if (txYear === selectedYear) {
+        bookedByMonthInYear.set(txMonthNum, tx.amountCents);
       }
 
       buckets.set(bucketKey, {
@@ -147,6 +190,7 @@ export async function GET(request: Request) {
         latestOccurredAt: tx.occurredAt,
         bookedInMonth: inMonth,
         monthAmountCents: inMonth ? tx.amountCents : 0,
+        bookedByMonthInYear,
         occurrenceCount: 1,
         ruleId: matchedRule?.id ?? null,
         latestTransactionId: tx.id,
@@ -157,13 +201,18 @@ export async function GET(request: Request) {
         existing.bookedInMonth = true;
         existing.monthAmountCents += tx.amountCents;
       }
+      if (txYear === selectedYear) {
+        existing.bookedByMonthInYear.set(
+          txMonthNum,
+          (existing.bookedByMonthInYear.get(txMonthNum) ?? 0) + tx.amountCents
+        );
+      }
       if (!existing.ruleId && matchedRule?.id) {
         existing.ruleId = matchedRule.id;
       }
     }
   }
 
-  // Also include recurring rules that haven't had a booking yet (so newly configured Abos show up).
   for (const rule of allRules) {
     if (!rule.isRecurring) continue;
     const cat = rule.categoryId ? categoryMap.get(rule.categoryId) : undefined;
@@ -199,6 +248,7 @@ export async function GET(request: Request) {
       latestOccurredAt: null,
       bookedInMonth: false,
       monthAmountCents: 0,
+      bookedByMonthInYear: new Map(),
       occurrenceCount: 0,
       ruleId: rule.id,
       latestTransactionId: null,
@@ -208,7 +258,6 @@ export async function GET(request: Request) {
   const fixedGroupMap = new Map<string, RecurringCategoryGroupDTO>();
   const wealthGroupMap = new Map<string, RecurringCategoryGroupDTO>();
 
-  // Pre-seed the 4 core Fixkosten categories in canonical order so the overview always shows them clearly.
   for (const catId of FIXED_COST_CATEGORY_IDS) {
     const cat = categoryMap.get(catId);
     if (cat) {
@@ -219,6 +268,7 @@ export async function GET(request: Request) {
         monthlyTotalCents: 0,
         yearlyTotalCents: 0,
         bookedThisMonthCents: 0,
+        dueThisMonthCents: 0,
         items: [],
       });
     }
@@ -226,9 +276,14 @@ export async function GET(request: Request) {
 
   let fixedMonthlyCents = 0;
   let fixedBookedThisMonthCents = 0;
+  let fixedDueThisMonthCents = 0;
   let fixedExpectedRemainingCents = 0;
   let wealthMonthlyCents = 0;
   let wealthBookedThisMonthCents = 0;
+  let wealthDueThisMonthCents = 0;
+
+  const fixedMonthTotalsCents = new Array<number>(12).fill(0);
+  const wealthMonthTotalsCents = new Array<number>(12).fill(0);
 
   for (const b of buckets.values()) {
     const eqMonthly =
@@ -239,6 +294,32 @@ export async function GET(request: Request) {
             b.recurrenceIntervalUnit
           )
         : 0;
+
+    const anchorMonth = b.latestOccurredAt
+      ? Number(getBerlinMonthKey(b.latestOccurredAt).split("-")[1])
+      : null;
+    const dueMonths = computeDueMonths(
+      b.recurrenceIntervalValue,
+      b.recurrenceIntervalUnit,
+      anchorMonth
+    );
+    const dueInMonth = b.bookedInMonth || dueMonths.includes(selectedMonthNum);
+
+    const monthSchedule: RecurringMonthCellDTO[] = [];
+    for (let m = 1; m <= 12; m++) {
+      const booked = b.bookedByMonthInYear.get(m) ?? 0;
+      if (booked > 0) {
+        monthSchedule.push({ month: m, status: "booked", amountCents: booked });
+      } else if (dueMonths.includes(m)) {
+        monthSchedule.push({
+          month: m,
+          status: "due",
+          amountCents: b.latestAmountCents,
+        });
+      } else {
+        monthSchedule.push({ month: m, status: "none", amountCents: 0 });
+      }
+    }
 
     const item: RecurringItemDTO = {
       key: b.key,
@@ -255,7 +336,10 @@ export async function GET(request: Request) {
         ? b.latestOccurredAt.toISOString()
         : null,
       bookedInMonth: b.bookedInMonth,
+      dueInMonth,
+      dueMonths,
       monthAmountCents: b.monthAmountCents,
+      monthSchedule,
       occurrenceCount: b.occurrenceCount,
       ruleId: b.ruleId,
       latestTransactionId: b.latestTransactionId,
@@ -269,6 +353,10 @@ export async function GET(request: Request) {
     const isWealth = isWealthBuildingType(b.type);
     const targetMap = isWealth ? wealthGroupMap : fixedGroupMap;
 
+    const selectedCell = monthSchedule[selectedMonthNum - 1];
+    const selectedCellAmount =
+      b.currency.toUpperCase() === "EUR" ? selectedCell.amountCents : 0;
+
     const group = targetMap.get(catId) ?? {
       categoryId: catId,
       categoryName: catName,
@@ -276,22 +364,36 @@ export async function GET(request: Request) {
       monthlyTotalCents: 0,
       yearlyTotalCents: 0,
       bookedThisMonthCents: 0,
+      dueThisMonthCents: 0,
       items: [],
     };
     group.items.push(item);
     group.monthlyTotalCents += eqMonthly;
     group.yearlyTotalCents += eqMonthly * 12;
     group.bookedThisMonthCents += b.monthAmountCents;
+    group.dueThisMonthCents += selectedCellAmount;
     targetMap.set(catId, group);
+
+    if (b.currency.toUpperCase() === "EUR") {
+      for (let i = 0; i < 12; i++) {
+        if (isWealth) {
+          wealthMonthTotalsCents[i] += monthSchedule[i].amountCents;
+        } else {
+          fixedMonthTotalsCents[i] += monthSchedule[i].amountCents;
+        }
+      }
+    }
 
     if (isWealth) {
       wealthMonthlyCents += eqMonthly;
       wealthBookedThisMonthCents += b.monthAmountCents;
+      wealthDueThisMonthCents += selectedCellAmount;
     } else {
       fixedMonthlyCents += eqMonthly;
       fixedBookedThisMonthCents += b.monthAmountCents;
-      if (!b.bookedInMonth && b.recurrenceIntervalUnit === "months" && b.recurrenceIntervalValue === 1) {
-        fixedExpectedRemainingCents += b.latestAmountCents;
+      fixedDueThisMonthCents += selectedCellAmount;
+      if (selectedCell.status === "due") {
+        fixedExpectedRemainingCents += selectedCellAmount;
       }
     }
   }
@@ -317,17 +419,23 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     month,
+    year: selectedYear,
+    selectedMonthNum,
     totals: {
       fixedMonthlyCents,
       fixedYearlyCents: fixedMonthlyCents * 12,
       fixedBookedThisMonthCents,
+      fixedDueThisMonthCents,
       fixedExpectedRemainingCents,
       fixedItemCount: groups.reduce((acc, g) => acc + g.items.length, 0),
       wealthMonthlyCents,
       wealthYearlyCents: wealthMonthlyCents * 12,
       wealthBookedThisMonthCents,
+      wealthDueThisMonthCents,
       wealthItemCount: wealthGroups.reduce((acc, g) => acc + g.items.length, 0),
     },
+    fixedMonthTotalsCents,
+    wealthMonthTotalsCents,
     groups,
     wealthGroups,
     rulesCount: allRules.length,

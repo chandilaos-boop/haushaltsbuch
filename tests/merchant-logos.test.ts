@@ -35,6 +35,12 @@ describe("Händler-Logo-Zuordnung", () => {
     expect(resolveMerchantBrand("Claude")?.customIcon).toBe("claude");
     expect(resolveMerchantBrand("YouTube Premium")?.customIcon).toBe("youtube");
     expect(resolveMerchantBrand("Amazon Prime")?.customIcon).toBe("amazon-prime");
+    expect(resolveMerchantBrand("DartsOn")?.customIcon).toBe("dartson");
+    expect(resolveMerchantBrand("Mitgliedschaft HPhV")?.customIcon).toBe("hphv");
+    expect(resolveMerchantBrand("Stadtbibliothek")?.customIcon).toBe("stadt-kassel");
+    expect(resolveMerchantBrand("KfW Studienkredit")?.customIcon).toBe("kfw");
+    expect(resolveMerchantBrand("Studierendenwerk Darlehen")?.customIcon).toBe("studierendenwerk-kassel");
+    expect(resolveMerchantBrand("Hochschulsport")?.domain).toBe("uni-kassel.de");
     expect(resolveMerchantBrand("GoodNotes")?.domain).toBe("goodnotes.com");
     expect(resolveMerchantBrand("Classroomscreen")?.domain).toBe("classroomscreen.com");
     expect(resolveMerchantBrand("Posteo")?.domain).toBe("posteo.de");
