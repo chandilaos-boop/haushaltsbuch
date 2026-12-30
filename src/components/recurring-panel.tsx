@@ -7,6 +7,7 @@ import {
   Plus,
   Repeat,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import { formatCents } from "@/lib/finance/money";
@@ -129,11 +130,12 @@ export function RecurringPanel({
       if (res.ok) {
         const resData = (await res.json()) as {
           insertedRulesCount: number;
+          updatedRulesCount?: number;
           updatedTransactionsCount: number;
           totalRulesCount: number;
         };
         setStatusMessage(
-          `${resData.insertedRulesCount} neue Regeln angelegt (${resData.totalRulesCount} gesamt), ${resData.updatedTransactionsCount} bestehende Buchungen kategorisiert.`
+          `${resData.insertedRulesCount} neue, ${resData.updatedRulesCount ?? 0} aktualisierte Regeln (${resData.totalRulesCount} gesamt), ${resData.updatedTransactionsCount} Buchungen korrigiert.`
         );
         await load();
         onDataChanged();
@@ -147,6 +149,28 @@ export function RecurringPanel({
       }
     } finally {
       setSeeding(false);
+    }
+  }
+
+  async function handleDeactivateItem(item: RecurringItemDTO) {
+    setStatusMessage(null);
+    const res = await fetch("/api/merchant-rules", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        matchPattern: item.merchant.toLowerCase(),
+        normalizedMerchant: item.merchant,
+        categoryId: item.categoryId,
+        isRecurring: false,
+        recurrenceIntervalValue: null,
+        recurrenceIntervalUnit: null,
+        applyToExisting: true,
+      }),
+    });
+    if (res.ok) {
+      setStatusMessage(`„${item.merchant}“ als beendet markiert.`);
+      await load();
+      onDataChanged();
     }
   }
 
@@ -577,30 +601,41 @@ export function RecurringPanel({
                               </div>
                             </div>
 
-                            <div className="text-right shrink-0 tabular-nums">
-                              <p className="text-sm font-semibold">
-                                {item.latestAmountCents > 0
-                                  ? formatCents(
-                                      item.monthlyEquivalentCents,
-                                      item.currency
-                                    )
-                                  : "—"}
-                                {item.latestAmountCents > 0 && (
-                                  <span className="text-[11px] font-normal text-[var(--text-muted)]">
-                                    {" "}
-                                    / Mo.
-                                  </span>
-                                )}
-                              </p>
-                              {isNonMonthly && item.latestAmountCents > 0 && (
-                                <p className="text-[11px] text-[var(--text-muted)]">
-                                  {formatCents(
-                                    item.latestAmountCents,
-                                    item.currency
-                                  )}{" "}
-                                  je Abbuchung
+                            <div className="flex items-center gap-2 shrink-0">
+                              <div className="text-right tabular-nums">
+                                <p className="text-sm font-semibold">
+                                  {item.latestAmountCents > 0
+                                    ? formatCents(
+                                        item.monthlyEquivalentCents,
+                                        item.currency
+                                      )
+                                    : "—"}
+                                  {item.latestAmountCents > 0 && (
+                                    <span className="text-[11px] font-normal text-[var(--text-muted)]">
+                                      {" "}
+                                      / Mo.
+                                    </span>
+                                  )}
                                 </p>
-                              )}
+                                {isNonMonthly && item.latestAmountCents > 0 && (
+                                  <p className="text-[11px] text-[var(--text-muted)]">
+                                    {formatCents(
+                                      item.latestAmountCents,
+                                      item.currency
+                                    )}{" "}
+                                    je Abbuchung
+                                  </p>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeactivateItem(item)}
+                                title="Als beendet / nicht mehr wiederkehrend markieren"
+                                aria-label={`${item.merchant} beenden`}
+                                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-red-600 hover:bg-[var(--surface-muted)] transition"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
                             </div>
                           </div>
                         );

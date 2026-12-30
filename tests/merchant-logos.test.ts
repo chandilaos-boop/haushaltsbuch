@@ -31,6 +31,17 @@ describe("Händler-Logo-Zuordnung", () => {
     expect(resolveMerchantBrand("FATMA BAVLI")?.customIcon).toBe("crunchy-kebab");
     expect(resolveMerchantBrand("Crunchy Kebab")?.customIcon).toBe("crunchy-kebab");
     expect(resolveMerchantBrand("Cursor")?.customIcon).toBe("cursor");
+    expect(resolveMerchantBrand("Grokbot")?.customIcon).toBe("cursor");
+    expect(resolveMerchantBrand("Claude")?.customIcon).toBe("claude");
+    expect(resolveMerchantBrand("YouTube Premium")?.customIcon).toBe("youtube");
+    expect(resolveMerchantBrand("Amazon Prime")?.customIcon).toBe("amazon-prime");
+    expect(resolveMerchantBrand("GoodNotes")?.domain).toBe("goodnotes.com");
+    expect(resolveMerchantBrand("Classroomscreen")?.domain).toBe("classroomscreen.com");
+    expect(resolveMerchantBrand("Posteo")?.domain).toBe("posteo.de");
+    expect(resolveMerchantBrand("BahnCard 25")?.domain).toBe("bahn.de");
+    expect(resolveMerchantBrand("hepster Fahrradschutzbrief")?.domain).toBe("hepster.com");
+    expect(resolveMerchantBrand("MOINsure GmbH")?.domain).toBe("hepster.com");
+    expect(resolveMerchantBrand("ACE")?.domain).toBe("ace.de");
     expect(resolveMerchantBrand("Land Hessen")?.customIcon).toBe("land-hessen");
     expect(resolveMerchantBrand("EC Kassel Huskies")?.customIcon).toBe("kassel-huskies");
     expect(resolveMerchantBrand("Nordhessen Arena Kassel")?.customIcon).toBe("kassel-huskies");

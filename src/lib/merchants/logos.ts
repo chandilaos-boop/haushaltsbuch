@@ -7,7 +7,10 @@ export type CustomLogoId =
   | "asia-loop"
   | "crunchy-kebab"
   | "kassel-huskies"
-  | "cursor";
+  | "cursor"
+  | "claude"
+  | "amazon-prime"
+  | "youtube";
 
 export const CUSTOM_LOGO_PATHS: Record<
   CustomLogoId,
@@ -22,6 +25,9 @@ export const CUSTOM_LOGO_PATHS: Record<
   "crunchy-kebab": { src: "/logos/crunchy-kebab.png", fit: "cover" },
   "kassel-huskies": { src: "/logos/kassel-huskies.png", fit: "contain" },
   cursor: { src: "/logos/cursor.png", fit: "contain" },
+  claude: { src: "/logos/claude.svg", fit: "cover" },
+  "amazon-prime": { src: "/logos/amazon-prime.svg", fit: "cover" },
+  youtube: { src: "/logos/youtube.svg", fit: "cover" },
 };
 
 export interface MerchantBrandMatch {
@@ -106,15 +112,20 @@ const BRAND_RULES: BrandRule[] = [
 
   // --- Tech, Cloud, KI & Abos ---
   { brand: "Apple", domain: "apple.com", patterns: ["apple", "itunes", "app store", "icloud"] },
-  { brand: "Google", domain: "google.com", patterns: ["google", "youtube", "g.co"] },
+  { brand: "YouTube", customIcon: "youtube", patterns: ["youtube", "youtube premium", "youtube music"], bgColor: "#ffffff" },
+  { brand: "Google", domain: "google.com", patterns: ["google", "g.co"] },
   { brand: "Microsoft", domain: "microsoft.com", patterns: ["microsoft", "xbox", "office 365", "msft"] },
   { brand: "OpenAI", domain: "openai.com", patterns: ["openai", "chatgpt"] },
-  { brand: "Anthropic", domain: "anthropic.com", patterns: ["anthropic", "claude.ai", "claude pro", "claude"] },
-  { brand: "Cursor", customIcon: "cursor", patterns: ["cursor", "cursor.sh", "cursor.com", "anysphere"], bgColor: "#ffffff" },
+  { brand: "Claude", customIcon: "claude", patterns: ["anthropic", "claude.ai", "claude pro", "claude"], bgColor: "#d9534f" },
+  { brand: "Cursor", customIcon: "cursor", patterns: ["cursor", "cursor.sh", "cursor.com", "anysphere", "grokbot"], bgColor: "#ffffff" },
+  { brand: "GoodNotes", domain: "goodnotes.com", patterns: ["goodnotes"] },
+  { brand: "Classroomscreen", domain: "classroomscreen.com", patterns: ["classroomscreen"] },
+  { brand: "Posteo", domain: "posteo.de", patterns: ["posteo"] },
   { brand: "Netflix", domain: "netflix.com", patterns: ["netflix"] },
   { brand: "Spotify", domain: "spotify.com", patterns: ["spotify"] },
   { brand: "Disney+", domain: "disneyplus.com", patterns: ["disney+", "disney plus", "disneyplus"] },
-  { brand: "Amazon", domain: "amazon.de", patterns: ["amazon", "amzn", "audible", "prime video"] },
+  { brand: "Amazon Prime", customIcon: "amazon-prime", patterns: ["amazon prime", "prime video"], bgColor: "#00a8e1" },
+  { brand: "Amazon", domain: "amazon.de", patterns: ["amazon", "amzn"] },
   { brand: "Adobe", domain: "adobe.com", patterns: ["adobe"] },
   { brand: "GitHub", domain: "github.com", patterns: ["github"] },
   { brand: "Vercel", domain: "vercel.com", patterns: ["vercel"] },
@@ -160,7 +171,7 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "SIMon mobile", domain: "simonmobile.de", patterns: ["simon mobile"] },
 
   // --- Mobilität, Tanken & Reisen ---
-  { brand: "Deutsche Bahn", domain: "bahn.de", patterns: ["deutsche bahn", "db vertrieb", "db fernverkehr", "db regio", "bahn.de"] },
+  { brand: "Deutsche Bahn", domain: "bahn.de", patterns: ["deutsche bahn", "db vertrieb", "db fernverkehr", "db regio", "bahn.de", "bahncard", "bahncard 25", "bahncard 50"] },
   { brand: "Aral", domain: "aral.de", patterns: ["aral"] },
   { brand: "Shell", domain: "shell.de", patterns: ["shell"] },
   { brand: "Esso", domain: "esso.de", patterns: ["esso"] },
@@ -253,6 +264,8 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "Allianz", domain: "allianz.de", patterns: ["allianz"] },
   { brand: "HUK-COBURG", domain: "huk.de", patterns: ["huk-coburg", "huk coburg", "huk24"] },
   { brand: "Debeka", domain: "debeka.de", patterns: ["debeka"] },
+  { brand: "hepster", domain: "hepster.com", patterns: ["hepster", "moinsure", "fahrrad-schutzbrief", "fahrradschutzbrief"] },
+  { brand: "ACE", domain: "ace.de", patterns: ["ace auto club", "ace"] },
   { brand: "ERGO", domain: "ergo.de", patterns: ["ergo versicherung", "ergo direkt"] },
   { brand: "CHECK24", domain: "check24.de", patterns: ["check24"] },
   { brand: "Techniker Krankenkasse", domain: "tk.de", patterns: ["techniker krankenkasse"] },

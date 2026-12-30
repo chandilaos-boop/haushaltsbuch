@@ -3,10 +3,7 @@ import { asc, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { accounts, categories, merchantRules, transactions } from "@/db/schema";
 import { requireOwnerSession } from "@/lib/auth";
-import {
-  FIXED_COST_CATEGORY_IDS,
-  isFixedCostCategoryId,
-} from "@/lib/finance/default-recurring-rules";
+import { FIXED_COST_CATEGORY_IDS } from "@/lib/finance/default-recurring-rules";
 import {
   findMatchingMerchantRule,
   monthlyEquivalentCents,
@@ -98,14 +95,17 @@ export async function GET(request: Request) {
 
   const buckets = new Map<string, Bucket>();
 
+  const SIXTY_FIVE_DAYS_MS = 65 * 24 * 60 * 60 * 1000;
+
   for (const tx of allTxs) {
     if (tx.type === "transfer" || tx.type === "refund" || tx.type === "income") {
       continue;
     }
-    const isFixedCat = isFixedCostCategoryId(tx.categoryId);
-    if (!tx.isRecurring && !isFixedCat) continue;
+    if (!tx.isRecurring) continue;
 
     const matchedRule = findMatchingMerchantRule(allRules, tx.merchant, tx.note);
+    if (matchedRule && !matchedRule.isRecurring) continue;
+
     const displayName =
       matchedRule?.normalizedMerchant?.trim() || tx.merchant.trim();
     const bucketKey = displayName.toLowerCase();
@@ -114,20 +114,30 @@ export async function GET(request: Request) {
       tx.occurredAt >= monthRange.startUtc && tx.occurredAt < monthRange.endUtc;
 
     const intervalValue =
-      tx.recurrenceIntervalValue ??
       matchedRule?.recurrenceIntervalValue ??
+      tx.recurrenceIntervalValue ??
       1;
-    const intervalUnit = (tx.recurrenceIntervalUnit ??
-      matchedRule?.recurrenceIntervalUnit ??
+    const intervalUnit = (matchedRule?.recurrenceIntervalUnit ??
+      tx.recurrenceIntervalUnit ??
       "months") as "days" | "weeks" | "months" | "years";
 
     const existing = buckets.get(bucketKey);
     if (!existing) {
       // allTxs is sorted newest-first, so the first hit is the latest booking.
+      // Skip ended monthly items that have no active rule and haven't billed in >65 days.
+      if (
+        !matchedRule &&
+        intervalUnit === "months" &&
+        intervalValue === 1 &&
+        monthRange.endUtc.getTime() - tx.occurredAt.getTime() > SIXTY_FIVE_DAYS_MS
+      ) {
+        continue;
+      }
+
       buckets.set(bucketKey, {
         key: bucketKey,
         merchant: displayName,
-        categoryId: tx.categoryId ?? matchedRule?.categoryId ?? null,
+        categoryId: matchedRule?.categoryId ?? tx.categoryId ?? null,
         accountId: tx.accountId ?? matchedRule?.accountId ?? null,
         type: tx.type,
         recurrenceIntervalValue: intervalValue,

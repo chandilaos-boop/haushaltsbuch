@@ -28,10 +28,17 @@ export function isFixedCostCategoryId(
 }
 
 /**
- * Kuratierte Standard-Regeln für monatliche Fixkosten, Abos, Verträge,
+ * Veraltete Standard-Regeln, die beim erneuten Anwenden automatisch entfernt werden.
+ */
+export const OBSOLETE_DEFAULT_RULE_PATTERNS: string[] = [
+  "rundfunkbeitrag",
+  "schuldentilgung",
+  "apple.com/bill",
+];
+
+/**
+ * Kuratierte Standard-Regeln für monatliche & jährliche Fixkosten, Abos, Verträge,
  * Versicherungen, Vermögensaufbau und bekannte lokale Händler.
- * Wird beim ersten Seed (leere merchant_rules) sowie per Sync-Button
- * auf der Fixkosten-Übersichtsseite bereitgestellt.
  */
 export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
   // --- Fixkosten: Wohnen ---
@@ -44,12 +51,12 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
     recurrenceIntervalUnit: "months",
   },
   {
-    matchPattern: "rundfunkbeitrag",
-    normalizedMerchant: "Rundfunkbeitrag",
+    matchPattern: "nebenkosten",
+    normalizedMerchant: "Nebenkosten",
     categoryId: "cat_wohnen",
-    isRecurring: true,
-    recurrenceIntervalValue: 3,
-    recurrenceIntervalUnit: "months",
+    isRecurring: false,
+    recurrenceIntervalValue: null,
+    recurrenceIntervalUnit: null,
   },
 
   // --- Fixkosten: Versicherungen ---
@@ -63,19 +70,75 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
   },
   {
     matchPattern: "krankenversicherung",
-    normalizedMerchant: "Krankenversicherung",
+    normalizedMerchant: "Debeka Krankenversicherung",
     categoryId: "cat_versicherungen",
     isRecurring: true,
     recurrenceIntervalValue: 1,
     recurrenceIntervalUnit: "months",
   },
   {
-    matchPattern: "moinsure",
-    normalizedMerchant: "MOINsure",
+    matchPattern: "kfz-haftpflicht",
+    normalizedMerchant: "KFZ-Haftpflicht",
     categoryId: "cat_versicherungen",
     isRecurring: true,
     recurrenceIntervalValue: 1,
-    recurrenceIntervalUnit: "months",
+    recurrenceIntervalUnit: "years",
+  },
+  {
+    matchPattern: "haftpflicht",
+    normalizedMerchant: "Haftpflicht",
+    categoryId: "cat_versicherungen",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "years",
+  },
+  {
+    matchPattern: "hausrat",
+    normalizedMerchant: "Hausrat",
+    categoryId: "cat_versicherungen",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "years",
+  },
+  {
+    matchPattern: "ace",
+    normalizedMerchant: "ACE",
+    categoryId: "cat_versicherungen",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "years",
+  },
+  {
+    matchPattern: "moinsure",
+    normalizedMerchant: "hepster Fahrradschutzbrief",
+    categoryId: "cat_versicherungen",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "years",
+  },
+  {
+    matchPattern: "hepster",
+    normalizedMerchant: "hepster Fahrradschutzbrief",
+    categoryId: "cat_versicherungen",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "years",
+  },
+  {
+    matchPattern: "fahrrad-schutzbrief",
+    normalizedMerchant: "hepster Fahrradschutzbrief",
+    categoryId: "cat_versicherungen",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "years",
+  },
+  {
+    matchPattern: "fahrradschutzbrief",
+    normalizedMerchant: "hepster Fahrradschutzbrief",
+    categoryId: "cat_versicherungen",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "years",
   },
 
   // --- Fixkosten: Verträge ---
@@ -89,15 +152,7 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
   },
   {
     matchPattern: "handy",
-    normalizedMerchant: "Handy",
-    categoryId: "cat_vertraege",
-    isRecurring: true,
-    recurrenceIntervalValue: 1,
-    recurrenceIntervalUnit: "months",
-  },
-  {
-    matchPattern: "wellhub",
-    normalizedMerchant: "Wellhub",
+    normalizedMerchant: "freenet",
     categoryId: "cat_vertraege",
     isRecurring: true,
     recurrenceIntervalValue: 1,
@@ -111,27 +166,29 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
     recurrenceIntervalValue: 1,
     recurrenceIntervalUnit: "months",
   },
+
+  // --- Sport (wiederkehrend) ---
+  {
+    matchPattern: "wellhub",
+    normalizedMerchant: "Wellhub",
+    categoryId: "cat_sport",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "months",
+  },
   {
     matchPattern: "hochschulsport",
     normalizedMerchant: "Hochschulsport",
-    categoryId: "cat_vertraege",
+    categoryId: "cat_sport",
     isRecurring: true,
     recurrenceIntervalValue: 1,
     recurrenceIntervalUnit: "months",
   },
 
-  // --- Fixkosten: Abos ---
+  // --- Fixkosten: Abos (monatlich) ---
   {
     matchPattern: "amazon prime",
     normalizedMerchant: "Amazon Prime",
-    categoryId: "cat_abos",
-    isRecurring: true,
-    recurrenceIntervalValue: 1,
-    recurrenceIntervalUnit: "months",
-  },
-  {
-    matchPattern: "grokbot",
-    normalizedMerchant: "Grokbot",
     categoryId: "cat_abos",
     isRecurring: true,
     recurrenceIntervalValue: 1,
@@ -186,6 +243,14 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
     recurrenceIntervalUnit: "months",
   },
   {
+    matchPattern: "grokbot",
+    normalizedMerchant: "Cursor",
+    categoryId: "cat_abos",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "months",
+  },
+  {
     matchPattern: "wispr",
     normalizedMerchant: "WisprFlow",
     categoryId: "cat_abos",
@@ -223,19 +288,11 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
     categoryId: "cat_abos",
     isRecurring: true,
     recurrenceIntervalValue: 1,
-    recurrenceIntervalUnit: "years",
+    recurrenceIntervalUnit: "months",
   },
   {
     matchPattern: "youtube",
     normalizedMerchant: "YouTube Premium",
-    categoryId: "cat_abos",
-    isRecurring: true,
-    recurrenceIntervalValue: 1,
-    recurrenceIntervalUnit: "months",
-  },
-  {
-    matchPattern: "posteo",
-    normalizedMerchant: "Posteo",
     categoryId: "cat_abos",
     isRecurring: true,
     recurrenceIntervalValue: 1,
@@ -281,16 +338,68 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
     recurrenceIntervalValue: 1,
     recurrenceIntervalUnit: "months",
   },
+
+  // --- Fixkosten: Abos (jährlich) ---
   {
-    matchPattern: "apple.com/bill",
-    normalizedMerchant: "Apple.com/Bill",
+    matchPattern: "posteo",
+    normalizedMerchant: "Posteo",
     categoryId: "cat_abos",
     isRecurring: true,
     recurrenceIntervalValue: 1,
-    recurrenceIntervalUnit: "months",
+    recurrenceIntervalUnit: "years",
+  },
+  {
+    matchPattern: "stadtbibliothek",
+    normalizedMerchant: "Stadtbibliothek",
+    categoryId: "cat_abos",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "years",
+  },
+  {
+    matchPattern: "bahncard",
+    normalizedMerchant: "BahnCard 25",
+    categoryId: "cat_abos",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "years",
+  },
+  {
+    matchPattern: "apple developer",
+    normalizedMerchant: "Apple Developer Account",
+    categoryId: "cat_abos",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "years",
   },
 
-  // --- Vermögensaufbau (monatlich) ---
+  // --- Beendete / Nicht-Fixkosten ---
+  {
+    matchPattern: "elevenlabs",
+    normalizedMerchant: "ElevenLabs",
+    categoryId: "cat_abos",
+    isRecurring: false,
+    recurrenceIntervalValue: null,
+    recurrenceIntervalUnit: null,
+  },
+  {
+    matchPattern: "netflix",
+    normalizedMerchant: "Netflix",
+    categoryId: "cat_abos",
+    isRecurring: false,
+    recurrenceIntervalValue: null,
+    recurrenceIntervalUnit: null,
+  },
+  {
+    matchPattern: "haushalt & hygiene",
+    normalizedMerchant: "Haushalt & Hygiene",
+    categoryId: "cat_haushalt_hygiene",
+    isRecurring: false,
+    recurrenceIntervalValue: null,
+    recurrenceIntervalUnit: null,
+  },
+
+  // --- Vermögensaufbau (monatlich, separat) ---
   {
     matchPattern: "kfw",
     normalizedMerchant: "KfW Studienkredit",
@@ -303,15 +412,6 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
   {
     matchPattern: "studierendenwerk",
     normalizedMerchant: "Studierendenwerk Darlehen",
-    categoryId: "cat_schuldentilgung",
-    isRecurring: true,
-    recurrenceIntervalValue: 1,
-    recurrenceIntervalUnit: "months",
-    preferredType: "debt_repayment",
-  },
-  {
-    matchPattern: "schuldentilgung",
-    normalizedMerchant: "Schuldentilgung",
     categoryId: "cat_schuldentilgung",
     isRecurring: true,
     recurrenceIntervalValue: 1,
@@ -344,22 +444,6 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
     isRecurring: true,
     recurrenceIntervalValue: 1,
     recurrenceIntervalUnit: "months",
-  },
-  {
-    matchPattern: "saveback",
-    normalizedMerchant: "Trade Republic Saveback",
-    categoryId: "cat_bonusprogramme",
-    isRecurring: false,
-    recurrenceIntervalValue: null,
-    recurrenceIntervalUnit: null,
-  },
-  {
-    matchPattern: "trade republic zinsen",
-    normalizedMerchant: "Trade Republic Zinsen",
-    categoryId: "cat_kapitalertraege",
-    isRecurring: false,
-    recurrenceIntervalValue: null,
-    recurrenceIntervalUnit: null,
   },
 
   // --- Bekannte variable Händler ---
