@@ -6,9 +6,9 @@ import {
   CheckCircle2,
   Clock,
   LayoutList,
+  Pencil,
   Plus,
   Repeat,
-  Trash2,
   X,
 } from "lucide-react";
 import { formatCents } from "@/lib/finance/money";
@@ -62,6 +62,8 @@ interface RecurringItemDTO {
   monthSchedule: RecurringMonthCellDTO[];
   occurrenceCount: number;
   ruleId: string | null;
+  matchPattern: string;
+  activeUntilMonth: string | null;
   latestTransactionId: string | null;
 }
 
@@ -125,6 +127,17 @@ export function RecurringPanel({
   const [viewMode, setViewMode] = useState<"month" | "calendar">("month");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
+  const [editingItem, setEditingItem] = useState<RecurringItemDTO | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editCategoryId, setEditCategoryId] = useState("cat_abos");
+  const [editIntervalValue, setEditIntervalValue] = useState("1");
+  const [editIntervalUnit, setEditIntervalUnit] = useState<
+    "days" | "weeks" | "months" | "years"
+  >("months");
+  const [editActiveUntilMonth, setEditActiveUntilMonth] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
+  const [confirmRemoveRecurring, setConfirmRemoveRecurring] = useState(false);
+
   const [showAddRule, setShowAddRule] = useState(false);
   const [matchPattern, setMatchPattern] = useState("");
   const [normalizedMerchant, setNormalizedMerchant] = useState("");
@@ -155,25 +168,88 @@ export function RecurringPanel({
     void load();
   }, [load, refreshTick]);
 
-  async function handleDeactivateItem(item: RecurringItemDTO) {
+  function openEditModal(item: RecurringItemDTO) {
+    setEditingItem(item);
+    setEditName(item.merchant);
+    setEditCategoryId(item.categoryId ?? "cat_abos");
+    setEditIntervalValue(String(item.recurrenceIntervalValue || 1));
+    setEditIntervalUnit(item.recurrenceIntervalUnit || "months");
+    setEditActiveUntilMonth(item.activeUntilMonth ?? "");
+    setConfirmRemoveRecurring(false);
+  }
+
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingItem) return;
+    setEditSaving(true);
     setStatusMessage(null);
-    const res = await fetch("/api/merchant-rules", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        matchPattern: item.merchant.toLowerCase(),
-        normalizedMerchant: item.merchant,
-        categoryId: item.categoryId,
-        isRecurring: false,
-        recurrenceIntervalValue: null,
-        recurrenceIntervalUnit: null,
-        applyToExisting: true,
-      }),
-    });
-    if (res.ok) {
-      setStatusMessage(`„${item.merchant}“ als beendet markiert.`);
-      await load();
-      onDataChanged();
+    try {
+      const parsedInterval = Math.max(
+        1,
+        Number.parseInt(editIntervalValue, 10) || 1
+      );
+      const endMonth = /^\d{4}-\d{2}$/.test(editActiveUntilMonth.trim())
+        ? editActiveUntilMonth.trim()
+        : null;
+      const res = await fetch("/api/merchant-rules", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          matchPattern: editingItem.matchPattern,
+          normalizedMerchant: editName.trim() || editingItem.merchant,
+          categoryId: editCategoryId,
+          isRecurring: true,
+          recurrenceIntervalValue: parsedInterval,
+          recurrenceIntervalUnit: editIntervalUnit,
+          activeUntilMonth: endMonth,
+          applyToExisting: false,
+        }),
+      });
+      if (res.ok) {
+        setEditingItem(null);
+        setStatusMessage(
+          endMonth
+            ? `„${editName.trim() || editingItem.merchant}“ aktualisiert (läuft bis ${endMonth}, alle bisherigen Monate bleiben unverändert).`
+            : `„${editName.trim() || editingItem.merchant}“ aktualisiert.`
+        );
+        await load();
+        onDataChanged();
+      }
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
+  async function handleRemoveFromFixkosten() {
+    if (!editingItem) return;
+    setEditSaving(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch("/api/merchant-rules", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          matchPattern: editingItem.matchPattern,
+          normalizedMerchant: editingItem.merchant,
+          categoryId: editingItem.categoryId,
+          isRecurring: false,
+          recurrenceIntervalValue: null,
+          recurrenceIntervalUnit: null,
+          activeUntilMonth: null,
+          applyToExisting: true,
+        }),
+      });
+      if (res.ok) {
+        const removedName = editingItem.merchant;
+        setEditingItem(null);
+        setStatusMessage(
+          `„${removedName}“ wurde aus den Fixkosten entfernt (Buchungen bleiben als normale Ausgaben erhalten).`
+        );
+        await load();
+        onDataChanged();
+      }
+    } finally {
+      setEditSaving(false);
     }
   }
 
@@ -670,6 +746,11 @@ export function RecurringPanel({
                                     item.recurrenceIntervalUnit
                                   )}
                                 </span>
+                                {item.activeUntilMonth && (
+                                  <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                                    Endet {item.activeUntilMonth}
+                                  </span>
+                                )}
                                 {item.bookedInMonth ? (
                                   <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
                                     <CheckCircle2 className="h-2.5 w-2.5" />
@@ -699,12 +780,12 @@ export function RecurringPanel({
                             </p>
                             <button
                               type="button"
-                              onClick={() => void handleDeactivateItem(item)}
-                              title="Als beendet / nicht mehr wiederkehrend markieren"
-                              aria-label={`${item.merchant} beenden`}
-                              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-red-600 hover:bg-[var(--surface-muted)] transition"
+                              onClick={() => openEditModal(item)}
+                              title="Fixkosten bearbeiten (Zyklus, Endmonat, Kategorie)"
+                              aria-label={`${item.merchant} bearbeiten`}
+                              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-muted)] transition"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Pencil className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         </div>
@@ -767,6 +848,11 @@ export function RecurringPanel({
                                     {cat.name}
                                   </span>
                                 )}
+                                {item.activeUntilMonth && (
+                                  <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                                    Endet {item.activeUntilMonth}
+                                  </span>
+                                )}
                                 {item.bookedInMonth ? (
                                   <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
                                     <CheckCircle2 className="h-2.5 w-2.5" />
@@ -801,6 +887,166 @@ export function RecurringPanel({
           )}
         </>
       ) : null}
+
+      {/* Edit Fixkosten Modal */}
+      {editingItem && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
+          <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold">Fixkosten bearbeiten</h3>
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
+                aria-label="Schließen"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="space-y-3.5">
+              <label className="block space-y-1 text-xs">
+                <span className="text-[var(--text-muted)]">Name</span>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                />
+              </label>
+
+              <label className="block space-y-1 text-xs">
+                <span className="text-[var(--text-muted)]">Kategorie</span>
+                <select
+                  value={editCategoryId}
+                  onChange={(e) => setEditCategoryId(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                >
+                  {selectableCategories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="space-y-1 text-xs">
+                <span className="text-[var(--text-muted)]">Zyklus</span>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={editIntervalValue}
+                    onChange={(e) => setEditIntervalValue(e.target.value)}
+                    className="w-20 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums"
+                  />
+                  <select
+                    value={editIntervalUnit}
+                    onChange={(e) =>
+                      setEditIntervalUnit(
+                        e.target.value as "days" | "weeks" | "months" | "years"
+                      )
+                    }
+                    className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  >
+                    <option value="months">Monat(e)</option>
+                    <option value="years">Jahr(e)</option>
+                    <option value="weeks">Woche(n)</option>
+                    <option value="days">Tag(e)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/40 p-3 space-y-1.5">
+                <label className="block space-y-1 text-xs">
+                  <span className="font-medium text-[var(--text)]">
+                    Laufzeitende / Letzter Monat (optional)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="month"
+                      value={editActiveUntilMonth}
+                      onChange={(e) => setEditActiveUntilMonth(e.target.value)}
+                      className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-sm"
+                    />
+                    {editActiveUntilMonth && (
+                      <button
+                        type="button"
+                        onClick={() => setEditActiveUntilMonth("")}
+                        className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--text-muted)] hover:bg-[var(--surface-muted)]"
+                      >
+                        Unbefristet
+                      </button>
+                    )}
+                  </div>
+                </label>
+                <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                  Alle Monate bis einschließlich Endmonat bleiben unverändert in
+                  deinen Auswertungen. Ab dem Folgemonat wird der Posten nicht
+                  mehr eingeplant.
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setEditingItem(null)}
+                  className="rounded-xl border border-[var(--border)] px-4 py-2 text-xs font-medium hover:bg-[var(--surface-muted)]"
+                >
+                  Abbrechen
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSaving}
+                  className="rounded-xl bg-teal-600 text-white px-4 py-2 text-xs font-medium hover:bg-teal-700 disabled:opacity-50"
+                >
+                  {editSaving ? "Speichere…" : "Speichern"}
+                </button>
+              </div>
+            </form>
+
+            <div className="pt-3 border-t border-[var(--border)]">
+              {!confirmRemoveRecurring ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmRemoveRecurring(true)}
+                  className="text-xs text-red-600 dark:text-red-400 hover:underline"
+                >
+                  War gar keine Fixkosten-Buchung? Komplett aus Fixkosten entfernen…
+                </button>
+              ) : (
+                <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 space-y-2">
+                  <p className="text-xs text-red-700 dark:text-red-300">
+                    Entfernt die Fixkosten-Markierung aus <strong>allen</strong>{" "}
+                    Monaten (auch rückwirkend). Die einzelnen Buchungen bleiben
+                    als normale Ausgaben erhalten. Für gekündigte Verträge nutze
+                    stattdessen oben <strong>Laufzeitende</strong>.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={editSaving}
+                      onClick={() => void handleRemoveFromFixkosten()}
+                      className="rounded-lg bg-red-600 text-white px-3 py-1.5 text-xs font-medium hover:bg-red-700 disabled:opacity-50"
+                    >
+                      Ja, komplett entfernen
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRemoveRecurring(false)}
+                      className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs"
+                    >
+                      Abbrechen
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

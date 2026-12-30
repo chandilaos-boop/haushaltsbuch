@@ -44,6 +44,8 @@ export interface RecurringItemDTO {
   monthSchedule: RecurringMonthCellDTO[];
   occurrenceCount: number;
   ruleId: string | null;
+  matchPattern: string;
+  activeUntilMonth: string | null;
   latestTransactionId: string | null;
 }
 
@@ -135,6 +137,8 @@ export async function GET(request: Request) {
     bookedByMonthInYear: Map<number, number>;
     occurrenceCount: number;
     ruleId: string | null;
+    matchPattern: string;
+    activeUntilMonth: string | null;
     latestTransactionId: string | null;
   }
 
@@ -199,6 +203,8 @@ export async function GET(request: Request) {
         bookedByMonthInYear,
         occurrenceCount: 1,
         ruleId: matchedRule?.id ?? null,
+        matchPattern: matchedRule?.matchPattern ?? displayName.toLowerCase(),
+        activeUntilMonth: matchedRule?.activeUntilMonth ?? null,
         latestTransactionId: tx.id,
       });
     } else {
@@ -215,6 +221,8 @@ export async function GET(request: Request) {
       }
       if (!existing.ruleId && matchedRule?.id) {
         existing.ruleId = matchedRule.id;
+        existing.matchPattern = matchedRule.matchPattern;
+        existing.activeUntilMonth = matchedRule.activeUntilMonth ?? null;
       }
     }
   }
@@ -267,6 +275,8 @@ export async function GET(request: Request) {
       bookedByMonthInYear: new Map(),
       occurrenceCount: 0,
       ruleId: rule.id,
+      matchPattern: rule.matchPattern,
+      activeUntilMonth: rule.activeUntilMonth ?? null,
       latestTransactionId: null,
     });
   }
@@ -323,10 +333,12 @@ export async function GET(request: Request) {
 
     const monthSchedule: RecurringMonthCellDTO[] = [];
     for (let m = 1; m <= 12; m++) {
+      const mKey = `${selectedYear}-${String(m).padStart(2, "0")}`;
+      const isAfterEnd = Boolean(b.activeUntilMonth && mKey > b.activeUntilMonth);
       const booked = b.bookedByMonthInYear.get(m) ?? 0;
       if (booked > 0) {
         monthSchedule.push({ month: m, status: "booked", amountCents: booked });
-      } else if (dueMonths.includes(m)) {
+      } else if (!isAfterEnd && dueMonths.includes(m)) {
         monthSchedule.push({
           month: m,
           status: "due",
@@ -336,6 +348,11 @@ export async function GET(request: Request) {
         monthSchedule.push({ month: m, status: "none", amountCents: 0 });
       }
     }
+
+    const selectedCellForDue = monthSchedule[selectedMonthNum - 1];
+    const effectiveDueInMonth =
+      selectedCellForDue.status === "booked" ||
+      selectedCellForDue.status === "due";
 
     const item: RecurringItemDTO = {
       key: b.key,
@@ -352,12 +369,14 @@ export async function GET(request: Request) {
         ? b.latestOccurredAt.toISOString()
         : null,
       bookedInMonth: b.bookedInMonth,
-      dueInMonth,
+      dueInMonth: effectiveDueInMonth,
       dueMonths,
       monthAmountCents: b.monthAmountCents,
       monthSchedule,
       occurrenceCount: b.occurrenceCount,
       ruleId: b.ruleId,
+      matchPattern: b.matchPattern,
+      activeUntilMonth: b.activeUntilMonth,
       latestTransactionId: b.latestTransactionId,
     };
 

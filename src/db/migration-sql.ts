@@ -135,4 +135,7 @@ CREATE TABLE IF NOT EXISTS "transaction_receipts" (
 );
 
 CREATE INDEX IF NOT EXISTS "transaction_receipts_tx_idx" ON "transaction_receipts" ("transaction_id");
+
+-- Migration 0003: Laufzeitende (active_until_month) für befristete / gekündigte Fixkosten
+ALTER TABLE "merchant_rules" ADD COLUMN IF NOT EXISTS "active_until_month" text;
 `;

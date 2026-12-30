@@ -80,44 +80,50 @@ export async function syncDefaultMerchantRules(
     const pat = seed.matchPattern.trim().toLowerCase();
     const existing = existingByPattern.get(pat);
 
-    if (!existing) {
-      await db
-        .insert(merchantRules)
-        .values({
-          id: `rule_${crypto.randomUUID()}`,
-          matchPattern: pat,
-          normalizedMerchant: seed.normalizedMerchant,
-          categoryId: seed.categoryId,
-          accountId: null,
-          isRecurring: seed.isRecurring,
-          recurrenceIntervalValue: seed.recurrenceIntervalValue,
-          recurrenceIntervalUnit: seed.recurrenceIntervalUnit,
-        })
-        .onConflictDoNothing();
-      insertedRulesCount++;
-    } else {
-      const needsUpdate =
-        existing.normalizedMerchant !== seed.normalizedMerchant ||
-        existing.categoryId !== seed.categoryId ||
-        existing.isRecurring !== seed.isRecurring ||
-        existing.recurrenceIntervalValue !== seed.recurrenceIntervalValue ||
-        existing.recurrenceIntervalUnit !== seed.recurrenceIntervalUnit;
-
-      if (needsUpdate) {
+      if (!existing) {
         await db
-          .update(merchantRules)
-          .set({
+          .insert(merchantRules)
+          .values({
+            id: `rule_${crypto.randomUUID()}`,
+            matchPattern: pat,
             normalizedMerchant: seed.normalizedMerchant,
             categoryId: seed.categoryId,
+            accountId: null,
             isRecurring: seed.isRecurring,
             recurrenceIntervalValue: seed.recurrenceIntervalValue,
             recurrenceIntervalUnit: seed.recurrenceIntervalUnit,
-            updatedAt: new Date(),
+            activeUntilMonth: seed.activeUntilMonth ?? null,
           })
-          .where(eq(merchantRules.id, existing.id));
-        updatedRulesCount++;
+          .onConflictDoNothing();
+        insertedRulesCount++;
+      } else {
+        const seedActiveUntil = seed.activeUntilMonth ?? null;
+        const needsUpdate =
+          existing.normalizedMerchant !== seed.normalizedMerchant ||
+          existing.categoryId !== seed.categoryId ||
+          existing.isRecurring !== seed.isRecurring ||
+          existing.recurrenceIntervalValue !== seed.recurrenceIntervalValue ||
+          existing.recurrenceIntervalUnit !== seed.recurrenceIntervalUnit ||
+          (seedActiveUntil !== null && existing.activeUntilMonth !== seedActiveUntil);
+
+        if (needsUpdate) {
+          await db
+            .update(merchantRules)
+            .set({
+              normalizedMerchant: seed.normalizedMerchant,
+              categoryId: seed.categoryId,
+              isRecurring: seed.isRecurring,
+              recurrenceIntervalValue: seed.recurrenceIntervalValue,
+              recurrenceIntervalUnit: seed.recurrenceIntervalUnit,
+              ...(seedActiveUntil !== null
+                ? { activeUntilMonth: seedActiveUntil }
+                : {}),
+              updatedAt: new Date(),
+            })
+            .where(eq(merchantRules.id, existing.id));
+          updatedRulesCount++;
+        }
       }
-    }
   }
 
   const allRules = await db.select().from(merchantRules);

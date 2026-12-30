@@ -12,9 +12,11 @@ export interface DefaultMerchantRuleSeed {
   preferredType?: TransactionType;
   /** Optional expected default amount in cents if no individual booking has been recorded yet. */
   defaultAmountCents?: number;
+  /** Optional inclusive end month (YYYY-MM), e.g. "2027-01" for a canceled contract. History stays intact. */
+  activeUntilMonth?: string | null;
 }
 
-export const DEFAULT_RULES_VERSION = 6;
+export const DEFAULT_RULES_VERSION = 7;
 
 export const FIXED_COST_CATEGORY_IDS = [
   "cat_wohnen",
@@ -169,6 +171,7 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
     isRecurring: true,
     recurrenceIntervalValue: 1,
     recurrenceIntervalUnit: "months",
+    activeUntilMonth: "2027-01",
   },
 
   // --- Sport (wiederkehrend) ---

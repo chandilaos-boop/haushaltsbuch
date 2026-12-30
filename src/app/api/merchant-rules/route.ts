@@ -17,6 +17,11 @@ const createRuleSchema = z.object({
     .enum(["days", "weeks", "months", "years"])
     .nullable()
     .optional(),
+  activeUntilMonth: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .nullable()
+    .optional(),
   applyToExisting: z.boolean().optional().default(false),
 });
 
@@ -57,6 +62,11 @@ export async function POST(request: Request) {
     ? (parsed.data.recurrenceIntervalUnit ?? "months")
     : null;
 
+  const activeUntilMonth =
+    parsed.data.activeUntilMonth === undefined
+      ? undefined
+      : parsed.data.activeUntilMonth;
+
   const existing = await db
     .select()
     .from(merchantRules)
@@ -74,6 +84,7 @@ export async function POST(request: Request) {
         isRecurring,
         recurrenceIntervalValue: intervalValue,
         recurrenceIntervalUnit: intervalUnit,
+        ...(activeUntilMonth !== undefined ? { activeUntilMonth } : {}),
         updatedAt: new Date(),
       })
       .where(eq(merchantRules.id, existing[0].id))
@@ -91,6 +102,7 @@ export async function POST(request: Request) {
         isRecurring,
         recurrenceIntervalValue: intervalValue,
         recurrenceIntervalUnit: intervalUnit,
+        activeUntilMonth: activeUntilMonth ?? null,
       })
       .returning();
     savedRule = created;
@@ -100,7 +112,8 @@ export async function POST(request: Request) {
   if (parsed.data.applyToExisting) {
     const allTxs = await db.select().from(transactions);
     for (const tx of allTxs) {
-      if (tx.merchant.toLowerCase().includes(patternLower)) {
+      const hay = `${tx.merchant} ${tx.note}`.toLowerCase();
+      if (hay.includes(patternLower)) {
         const updates: Partial<typeof transactions.$inferInsert> = {
           updatedAt: new Date(),
         };
