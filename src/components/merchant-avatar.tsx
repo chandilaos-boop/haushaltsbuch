@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   ArrowDownLeft,
+  Award,
   Briefcase,
   Car,
   Coins,
@@ -15,6 +16,7 @@ import {
   Home,
   Landmark,
   Laptop,
+  Percent,
   PiggyBank,
   Plane,
   Repeat,
@@ -24,6 +26,7 @@ import {
   Shirt,
   ShoppingCart,
   Sparkles,
+  Tag,
   TrendingUp,
   Utensils,
   type LucideIcon,
@@ -31,6 +34,7 @@ import {
 import type { TransactionType } from "@/lib/finance/transaction-types";
 import {
   buildMerchantLogoUrl,
+  CUSTOM_LOGO_PATHS,
   resolveMerchantBrand,
 } from "@/lib/merchants/logos";
 
@@ -57,6 +61,9 @@ const CATEGORY_ICON_MAP: Record<string, LucideIcon> = {
   cat_schuldentilgung: ShieldCheck,
   cat_gehalt: Briefcase,
   cat_nachhilfe: GraduationCap,
+  cat_verkaeufe: Tag,
+  cat_kapitalertraege: Percent,
+  cat_bonusprogramme: Award,
   cat_einnahmen_sonstige: ArrowDownLeft,
   cat_transfer: Landmark,
   cat_sonstiges: Coins,
@@ -80,114 +87,118 @@ function resolveFallbackIcon(
   return Coins;
 }
 
-function UlenspiegelLogo() {
-  return (
-    <svg
-      viewBox="0 0 40 40"
-      className="h-8 w-8"
-      role="img"
-      aria-label="Ulenspiegel"
-    >
-      {/* Narrenkappe */}
-      <path
-        d="M9 17 C8 9, 15 5, 20 11 C25 5, 32 9, 31 17 Z"
-        fill="#dc2626"
-      />
-      <path
-        d="M20 11 C25 5, 32 9, 31 17 L20 16 Z"
-        fill="#16a34a"
-      />
-      {/* Kleine Schellen an den Zipfeln */}
-      <circle cx="8.5" cy="11.5" r="2.2" fill="#facc15" stroke="#92400e" strokeWidth="0.7" />
-      <circle cx="31.5" cy="11.5" r="2.2" fill="#facc15" stroke="#92400e" strokeWidth="0.7" />
-      {/* Eulenkopf */}
-      <ellipse cx="20" cy="24.5" rx="11" ry="10" fill="#78350f" />
-      <ellipse cx="20" cy="26.5" rx="7.5" ry="6.8" fill="#fde68a" />
-      {/* Linkes Auge (groß & wach) */}
-      <circle cx="15.5" cy="23.5" r="3.4" fill="#ffffff" stroke="#78350f" strokeWidth="1" />
-      <circle cx="16.2" cy="23.5" r="1.6" fill="#0f172a" />
-      <circle cx="16.8" cy="22.8" r="0.55" fill="#ffffff" />
-      {/* Rechtes Auge (freches Zwinkern) */}
-      <path
-        d="M22.2 23.8 Q24.8 21.3 27.4 23.8"
-        fill="none"
-        stroke="#0f172a"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-      />
-      {/* Schnabel */}
-      <path d="M18.4 26.2 L21.6 26.2 L20 29.4 Z" fill="#f59e0b" />
-      {/* Schmunzeln */}
-      <path
-        d="M17.2 30.8 Q20 32.6 22.8 30.4"
-        fill="none"
-        stroke="#78350f"
-        strokeWidth="1.2"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 export function MerchantAvatar({
   merchant,
   type,
   categoryId,
+  accountId,
   size = "md",
 }: {
   merchant: string;
   type: TransactionType;
   categoryId?: string | null;
+  accountId?: string | null;
   categoryColor?: string;
   size?: "sm" | "md";
 }) {
-  const brand = resolveMerchantBrand(merchant);
+  const isInternalTransfer = type === "transfer" || categoryId === "cat_transfer";
+  const brand = isInternalTransfer ? null : resolveMerchantBrand(merchant);
   const [failedDomain, setFailedDomain] = useState<string | null>(null);
 
-  const showCustom = Boolean(brand?.customIcon);
+  const customAsset = brand?.customIcon
+    ? CUSTOM_LOGO_PATHS[brand.customIcon]
+    : null;
+  const showCustom = Boolean(customAsset);
   const showRemoteLogo = Boolean(
     brand?.domain && !showCustom && failedDomain !== brand.domain
   );
-  const hasBrandVisual = showCustom || showRemoteLogo;
+  const isPaypalAccount = accountId === "acc_paypal";
+  const showPaypalFallback =
+    !isInternalTransfer && !showCustom && !showRemoteLogo && isPaypalAccount;
+  const showPaypalCornerBadge =
+    !isInternalTransfer &&
+    isPaypalAccount &&
+    (showCustom || showRemoteLogo) &&
+    brand?.customIcon !== "paypal";
+
+  const hasBrandVisual =
+    isInternalTransfer || showCustom || showRemoteLogo || showPaypalFallback;
   const FallbackIcon = resolveFallbackIcon(type, categoryId);
 
   const boxSize = size === "sm" ? "h-9 w-9 rounded-lg" : "h-10 w-10 rounded-xl";
   const iconSize = size === "sm" ? "h-4 w-4" : "h-[18px] w-[18px]";
 
   return (
-    <div
-      className={`${boxSize} shrink-0 flex items-center justify-center overflow-hidden border border-[var(--border)] transition-colors ${
-        hasBrandVisual
-          ? ""
-          : "bg-[var(--surface-muted)] text-[var(--text-muted)]"
-      }`}
-      style={
-        hasBrandVisual
-          ? { backgroundColor: brand!.bgColor ?? "#ffffff" }
-          : undefined
-      }
-    >
-      {showCustom && brand?.customIcon === "ulenspiegel" ? (
-        <UlenspiegelLogo />
-      ) : showCustom && brand?.customIcon === "land-hessen" ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src="/logos/land-hessen.png"
-          alt="Land Hessen"
-          className="h-full w-full object-contain"
-        />
-      ) : showRemoteLogo && brand?.domain ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={buildMerchantLogoUrl(brand.domain)}
-          alt={brand.brand}
-          loading="lazy"
-          decoding="async"
-          onError={() => setFailedDomain(brand.domain ?? null)}
-          className="h-7 w-7 object-contain"
-        />
-      ) : (
-        <FallbackIcon className={iconSize} strokeWidth={1.9} />
+    <div className="relative shrink-0">
+      <div
+        className={`${boxSize} flex items-center justify-center overflow-hidden border border-[var(--border)] transition-colors ${
+          hasBrandVisual
+            ? ""
+            : "bg-[var(--surface-muted)] text-[var(--text-muted)]"
+        }`}
+        style={
+          hasBrandVisual
+            ? {
+                backgroundColor: isInternalTransfer
+                  ? "#0f172a"
+                  : showPaypalFallback
+                    ? "#ffffff"
+                    : (brand?.bgColor ?? "#ffffff"),
+              }
+            : undefined
+        }
+      >
+        {isInternalTransfer ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src="/logos/owner-avatar.png"
+            alt="Interne Umbuchung"
+            className="h-full w-full object-cover"
+          />
+        ) : customAsset ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={customAsset.src}
+            alt={brand!.brand}
+            className={
+              customAsset.fit === "cover"
+                ? "h-full w-full object-cover"
+                : "h-full w-full object-contain p-0.5"
+            }
+          />
+        ) : showRemoteLogo && brand?.domain ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={buildMerchantLogoUrl(brand.domain)}
+            alt={brand.brand}
+            loading="lazy"
+            decoding="async"
+            onError={() => setFailedDomain(brand.domain ?? null)}
+            className="h-7 w-7 object-contain"
+          />
+        ) : showPaypalFallback ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src="/logos/paypal.png"
+            alt="PayPal"
+            className="h-full w-full object-contain p-0.5"
+          />
+        ) : (
+          <FallbackIcon className={iconSize} strokeWidth={1.9} />
+        )}
+      </div>
+      {showPaypalCornerBadge && (
+        <span
+          title="Über PayPal bezahlt"
+          className="absolute -bottom-1 -right-1 h-4 w-4 rounded-full bg-white border border-[var(--border)] flex items-center justify-center overflow-hidden shadow-xs"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logos/paypal.png"
+            alt="PayPal"
+            className="h-3 w-3 object-contain"
+          />
+        </span>
       )}
     </div>
   );

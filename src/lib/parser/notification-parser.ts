@@ -68,13 +68,22 @@ const REFUND_RE =
   /\b(erstattung|rückerstattung|rückzahlung|rückbuchung|refund|zurückerstattet|gutschrift\s+von\s+paypal)\b/i;
 
 const INCOME_RE =
-  /\b(gehalt|lohn|bezüge|eingang|eingegangen|geld\s+erhalten|du\s+hast(?:\s+.*)?\s+erhalten|überweisung\s+erhalten|zahlung\s+erhalten|dividende|zinsen|gutschrift|auszahlung\s+erhalten|received)\b/i;
+  /\b(gehalt|lohn|bezüge|eingang|eingegangen|geld\s+erhalten|du\s+hast(?:\s+.*)?\s+erhalten|überweisung\s+erhalten|zahlung\s+erhalten|dividende|zinsen|zinszahlung|zinsgutschrift|saveback|cashback|bonus|gutschrift|auszahlung\s+erhalten|received)\b/i;
 
 const EXPENSE_RE =
   /\b(bezahlt|ausgegeben|kartenzahlung|kartenverfügung|deine\s+zahlung|zahlung\s+über|zahlung\s+an|zahlung\s+bei|zahlung\s+war\s+erfolgreich|abbuchung|lastschrift|abgebucht|gesendet|überwiesen|ausgabe|kauf|einkauf|belastung|abhebung|bargeld|angefragt|sent|paid|spent)\b/i;
 
+const INVESTMENT_RE =
+  /\b(sparplan(?:\s+ausgeführt)?|savings\s+plan(?:\s+execution)?|etf[-\s]?kauf|aktien[-\s]?kauf|wertpapierkauf|buy\s+trade)\b/i;
+
+const INVESTMENT_WITHDRAWAL_RE =
+  /\b(sell\s+trade|wertpapierverkauf|aktienverkauf|etf[-\s]?verkauf)\b/i;
+
+const DEBT_REPAYMENT_RE =
+  /\b(kfw|studienkredit|schuldentilgung|darlehensrückzahlung)\b/i;
+
 const INTERNAL_TRANSFER_RE =
-  /\b(umbuchung|übertrag|eigene[sn]?\s+konto|tagesgeld|verrechnungskonto|einzahlung\s+auf\s+trade\s+republic|auszahlung\s+von\s+trade\s+republic|paypal[-\s]?aufladung|guthaben\s+aufgeladen|sparplan\s+ausgeführt|space\s+verschoben)\b/i;
+  /\b(umbuchung|übertrag|eigene[sn]?\s+konto|tagesgeld|verrechnungskonto|einzahlung\s+auf\s+trade\s+republic|auszahlung\s+von\s+trade\s+republic|paypal[-\s]?aufladung|guthaben\s+aufgeladen|space\s+verschoben)\b/i;
 
 const PAYPAL_DEBIT_MENTION_RE = /\bpaypal\b/i;
 
@@ -125,6 +134,15 @@ export function suggestCategoryId(
     if (/\b(nachhilfe|ruppel)\b/i.test(hay)) {
       return "cat_nachhilfe";
     }
+    if (/\b(zinsen|zinszahlung|zinsgutschrift|dividende|dividend|ausschüttung|kapitalertrag|kapitalerträge|erträge|interest)\b/i.test(hay)) {
+      return "cat_kapitalertraege";
+    }
+    if (/\b(saveback|cashback|bonus|prämie|reward|payback|shoop)\b/i.test(hay)) {
+      return "cat_bonusprogramme";
+    }
+    if (/\b(verkauf|verkäufe|kleinanzeigen|ebay|vinted|momox|rebuy|zoxs)\b/i.test(hay)) {
+      return "cat_verkaeufe";
+    }
     return "cat_einnahmen_sonstige";
   }
 
@@ -149,20 +167,20 @@ export function suggestCategoryId(
   if (/\b(wellhub|fit\+fun|hochschulsport|freenet|telekom|vodafone|o2|fraenk|congstar|handy|domain|strato)\b/i.test(hay)) {
     return "cat_vertraege";
   }
-  if (/\b(spotify|netflix|apple\.com\/bill|icloud|openai|chatgpt|claude|anthropic|cursor|wispr|netlify|disney|prime|youtube|audible|1password|todoist|strava|posteo|hphv|classroomscreen)\b/i.test(hay)) {
+  if (/\b(spotify|netflix|apple\.com\/bill|icloud|openai|chatgpt|claude|anthropic|cursor|anysphere|wispr|netlify|disney|prime|youtube|audible|1password|todoist|strava|posteo|hphv|philologenverband|classroomscreen|grokbot|goodnotes)\b/i.test(hay)) {
     return "cat_abos";
   }
 
   // Variable Ausgaben
   if (
-    /\b(rewe|edeka|aldi|lidl|penny|netto|kaufland|alnatura|denn'?s|bäcker|backwerk|brotgarten|tegut|hit|selam|nah-kauf|bizim)\b/i.test(
+    /\b(rewe|edeka|aldi|lidl|penny|netto|kaufland|alnatura|denn'?s|bäcker|backwerk|brotgarten|tegut|hit|selam|nah[-\s]?kauf|nahkauf|berszinsk|bizim)\b/i.test(
       hay
     )
   ) {
     return "cat_lebensmittel";
   }
   if (
-    /\b(restaurant|caf[eé]|starbucks|mcdonald|burger|pizza|domino|döner|lieferando|wolt|uber\s*eats|bar|bistro|essen|gaststätte|kiosk|eisdiele)\b/i.test(
+    /\b(restaurant|caf[eé]|starbucks|mcdonald|burger|pizza|domino|döner|lieferando|wolt|uber\s*eats|bar|bistro|essen|gaststätte|kiosk|eisdiele|ulenspiegel|asia\s*loop|fatma\s+bavli|crunchy\s+kebab|pizzeria\s+solo|solo\s+pizzeria|nordhessen\s+arena)\b/i.test(
       hay
     )
   ) {
@@ -213,14 +231,19 @@ export function suggestCategoryId(
   return "cat_sonstiges";
 }
 
-function cleanMerchant(raw: string): string {
+export function normalizeMerchantDisplayName(raw: string): string {
   // Payroll office of the state of Hesse
   if (/\bhessisches\s+competence\s+center\b/i.test(raw)) return "Land Hessen";
   return raw
+    .replace(/universitaet\s+kassel/gi, "Universität Kassel")
     .replace(/^PAYPAL\s*\*/i, "PayPal: ")
     .replace(/\s+/g, " ")
     .replace(/^[\s\-–—:,.]+|[\s\-–—:,.]+$/g, "")
     .slice(0, 80);
+}
+
+function cleanMerchant(raw: string): string {
+  return normalizeMerchantDisplayName(raw);
 }
 
 function extractMerchant(
@@ -400,19 +423,30 @@ export function parseNotification(input: NotificationParseInput): ParsedOutcome 
   // 3. Determine transaction type & status
   const isPendingCard = PENDING_CARD_RE.test(combined);
   const isRefund = REFUND_RE.test(combined);
-  const isInternalTransfer = INTERNAL_TRANSFER_RE.test(combined);
+  const isInvestment = INVESTMENT_RE.test(combined);
+  const isInvestmentWithdrawal = INVESTMENT_WITHDRAWAL_RE.test(combined);
+  const isDebtRepayment = DEBT_REPAYMENT_RE.test(combined);
+  const isInternalTransfer =
+    !isInvestment && !isInvestmentWithdrawal && INTERNAL_TRANSFER_RE.test(combined);
   const isPaypalBankDebit =
     provider !== "paypal" &&
     PAYPAL_DEBIT_MENTION_RE.test(combined) &&
     !isRefund &&
-    !isInternalTransfer;
+    !isInternalTransfer &&
+    !isInvestment;
 
-  let type: "income" | "expense" | "refund" | "transfer" | null = null;
+  let type: TransactionType | null = null;
 
-  if (isInternalTransfer) {
+  if (isInvestmentWithdrawal) {
+    type = "investment_withdrawal";
+  } else if (isInvestment) {
+    type = "investment";
+  } else if (isInternalTransfer) {
     type = "transfer";
   } else if (isRefund) {
     type = "refund";
+  } else if (isDebtRepayment && primaryAmount.sign !== 1 && !INCOME_RE.test(combined)) {
+    type = "debt_repayment";
   } else if (primaryAmount.sign === -1) {
     type = "expense";
   } else if (primaryAmount.sign === 1) {
@@ -426,7 +460,12 @@ export function parseNotification(input: NotificationParseInput): ParsedOutcome 
   }
 
   // Cross-account transfer heuristic: e.g. comdirect notification mentioning "Trade Republic" or "N26"
-  if (type && type !== "transfer") {
+  if (
+    type &&
+    type !== "transfer" &&
+    type !== "investment" &&
+    type !== "investment_withdrawal"
+  ) {
     const otherOwnBanks = (["n26", "comdirect", "trade republic"] as const).filter(
       (b) => b.replace(" ", "_") !== provider
     );

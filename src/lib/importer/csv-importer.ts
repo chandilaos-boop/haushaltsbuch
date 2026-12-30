@@ -7,7 +7,9 @@ import {
 import type { TransactionType } from "@/lib/finance/transaction-types";
 import { parseNumberStringToCents } from "@/lib/finance/money";
 import { findMatchingMerchantRule } from "@/lib/finance/merchant-rules";
+import { isFixedCostCategoryId } from "@/lib/finance/default-recurring-rules";
 import {
+  normalizeMerchantDisplayName,
   providerToAccountId,
   suggestCategoryId,
   type ProviderKind,
@@ -398,19 +400,26 @@ function parseN26Csv(
     const isPaypalBankDebit =
       isNegative && /\bpaypal\b/i.test(`${partner} ${ref}`);
 
-    let type: "income" | "expense" | "refund" | "transfer" = isNegative
-      ? "expense"
-      : "income";
+    const combined = `${partner} ${ref}`;
+    let type: TransactionType = isNegative ? "expense" : "income";
     if (
+      isNegative &&
+      /\b(sparplan|savings\s+plan|etf[-\s]?kauf|wertpapierkauf)\b/i.test(combined)
+    ) {
+      type = "investment";
+    } else if (
+      isNegative &&
+      /\b(kfw|studienkredit|schuldentilgung)\b/i.test(combined)
+    ) {
+      type = "debt_repayment";
+    } else if (
       isSelfTransfer ||
-      /\b(umbuchung|übertrag|tagesgeld|verrechnungskonto)\b/i.test(
-        `${partner} ${ref}`
-      )
+      /\b(umbuchung|übertrag|tagesgeld|verrechnungskonto)\b/i.test(combined)
     ) {
       type = "transfer";
     } else if (
       !isNegative &&
-      /\b(erstattung|rückzahlung|refund)\b/i.test(`${partner} ${ref}`)
+      /\b(erstattung|rückzahlung|refund)\b/i.test(combined)
     ) {
       type = "refund";
     }
@@ -426,7 +435,7 @@ function parseN26Csv(
       currency: "EUR",
       type,
       txStatus: "confirmed",
-      merchant: (partner || ref || "N26 Buchung").slice(0, 80),
+      merchant: normalizeMerchantDisplayName(partner || ref || "N26 Buchung"),
       note: noteParts.join(" · ").slice(0, 240),
       rawText: rawLine,
       isPaypalBankDebit,
@@ -629,10 +638,18 @@ function parseComdirectCsv(
       /\bgesendet mit n26\b/i.test(item.buchungstext) ||
       isPaypalTopUp;
 
-    let type: "income" | "expense" | "refund" | "transfer" = isNegative
-      ? "expense"
-      : "income";
+    let type: TransactionType = isNegative ? "expense" : "income";
     if (
+      isNegative &&
+      /\b(sparplan|savings\s+plan|etf[-\s]?kauf|wertpapierkauf)\b/i.test(combined)
+    ) {
+      type = "investment";
+    } else if (
+      isNegative &&
+      /\b(kfw|studienkredit|schuldentilgung)\b/i.test(combined)
+    ) {
+      type = "debt_repayment";
+    } else if (
       isSelfTransfer ||
       /\b(umbuchung|tagesgeld|verrechnungskonto)\b/i.test(combined)
     ) {
@@ -653,7 +670,7 @@ function parseComdirectCsv(
       currency: "EUR",
       type,
       txStatus: item.isOpen ? "pending_card" : "confirmed",
-      merchant: item.details.merchant,
+      merchant: normalizeMerchantDisplayName(item.details.merchant),
       note: item.details.note,
       rawText: item.rawLine,
       isPaypalBankDebit,
@@ -717,10 +734,20 @@ function parseGenericCsv(
     const { amountCents, isNegative } = parseSignedAmount(amountStr);
     const combinedText = `${merchantRaw} ${purposeRaw}`.toLowerCase();
 
-    let type: "income" | "expense" | "refund" | "transfer" = isNegative
-      ? "expense"
-      : "income";
+    let type: TransactionType = isNegative ? "expense" : "income";
     if (
+      isNegative &&
+      /\b(sparplan|savings\s+plan|etf[-\s]?kauf|wertpapierkauf)\b/i.test(
+        combinedText
+      )
+    ) {
+      type = "investment";
+    } else if (
+      isNegative &&
+      /\b(kfw|studienkredit|schuldentilgung)\b/i.test(combinedText)
+    ) {
+      type = "debt_repayment";
+    } else if (
       /\b(umbuchung|übertrag|tagesgeld|verrechnungskonto)\b/i.test(combinedText)
     ) {
       type = "transfer";
@@ -740,7 +767,7 @@ function parseGenericCsv(
       currency,
       type,
       txStatus: "confirmed",
-      merchant: merchantRaw.slice(0, 80),
+      merchant: normalizeMerchantDisplayName(merchantRaw),
       note: purposeRaw.slice(0, 240),
       rawText: rawLine,
       isPaypalBankDebit:
@@ -1053,13 +1080,25 @@ async function persistStatementRows(
       row.merchant,
       `${row.merchant} ${row.note} ${row.rawText}`
     );
-    const finalMerchant =
-      matchedRule?.normalizedMerchant?.trim() || row.merchant;
+    const finalMerchant = normalizeMerchantDisplayName(
+      matchedRule?.normalizedMerchant?.trim() || row.merchant
+    );
     const finalCategoryId =
       matchedRule?.categoryId ??
       suggestCategoryId(finalMerchant, row.note, row.type);
     const finalAccountId = matchedRule?.accountId ?? accountId;
-    const isRecurring = matchedRule?.isRecurring ?? false;
+    const finalType =
+      row.type === "expense" && finalCategoryId === "cat_schuldentilgung"
+        ? "debt_repayment"
+        : (row.type === "expense" || row.type === "transfer") &&
+            finalCategoryId === "cat_investitionen"
+          ? "investment"
+          : row.type === "expense" && finalCategoryId === "cat_sparen"
+            ? "saving"
+            : row.type;
+    const isRecurring = matchedRule
+      ? matchedRule.isRecurring
+      : isFixedCostCategoryId(finalCategoryId);
     const recurrenceIntervalValue = isRecurring
       ? (matchedRule?.recurrenceIntervalValue ?? 1)
       : null;
@@ -1079,7 +1118,7 @@ async function persistStatementRows(
           eq(transactions.accountId, finalAccountId),
           eq(transactions.amountCents, row.amountCents),
           eq(transactions.currency, row.currency),
-          eq(transactions.type, row.type),
+          eq(transactions.type, finalType),
           gte(transactions.occurredAt, recStart),
           lte(transactions.occurredAt, recEnd)
         )
@@ -1124,7 +1163,7 @@ async function persistStatementRows(
       occurredAt: row.occurredAt,
       amountCents: row.amountCents,
       currency: row.currency,
-      type: row.type,
+      type: finalType,
       merchant: finalMerchant.slice(0, 80),
       note: row.note.slice(0, 240),
       categoryId: finalCategoryId,

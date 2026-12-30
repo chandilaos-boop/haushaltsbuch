@@ -11,6 +11,7 @@ import {
 import { parseNotificationsMarkdown, type ExtractedNotificationEntry } from "./markdown-reader";
 import { parseNotification } from "@/lib/parser/notification-parser";
 import { findMatchingMerchantRule } from "@/lib/finance/merchant-rules";
+import { isFixedCostCategoryId } from "@/lib/finance/default-recurring-rules";
 
 export interface IngestResult {
   importRunId: string;
@@ -371,7 +372,18 @@ export async function ingestEntries(
         matchedRule?.normalizedMerchant?.trim() || parsed.merchant;
       const finalCategoryId = matchedRule?.categoryId ?? parsed.categoryId;
       const finalAccountId = matchedRule?.accountId ?? parsed.accountId;
-      const isRecurring = matchedRule?.isRecurring ?? false;
+      const finalType =
+        parsed.type === "expense" && finalCategoryId === "cat_schuldentilgung"
+          ? "debt_repayment"
+          : (parsed.type === "expense" || parsed.type === "transfer") &&
+              finalCategoryId === "cat_investitionen"
+            ? "investment"
+            : parsed.type === "expense" && finalCategoryId === "cat_sparen"
+              ? "saving"
+              : parsed.type;
+      const isRecurring = matchedRule
+        ? matchedRule.isRecurring
+        : isFixedCostCategoryId(finalCategoryId);
       const recurrenceIntervalValue = isRecurring
         ? (matchedRule?.recurrenceIntervalValue ?? 1)
         : null;
@@ -397,7 +409,7 @@ export async function ingestEntries(
             eq(transactions.accountId, finalAccountId),
             eq(transactions.amountCents, parsed.amountCents),
             eq(transactions.currency, parsed.currency),
-            eq(transactions.type, parsed.type),
+            eq(transactions.type, finalType),
             gte(transactions.occurredAt, dupWindowStart),
             lte(transactions.occurredAt, dupWindowEnd)
           )
@@ -431,7 +443,7 @@ export async function ingestEntries(
         occurredAt: entry.receivedAt,
         amountCents: parsed.amountCents,
         currency: parsed.currency,
-        type: parsed.type,
+        type: finalType,
         merchant: finalMerchant,
         note: "",
         categoryId: finalCategoryId,

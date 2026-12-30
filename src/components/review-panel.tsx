@@ -8,6 +8,7 @@ import {
   defaultCategoryIdForType,
   type TransactionType,
 } from "@/lib/finance/transaction-types";
+import { CategorySelectOptions } from "./category-options";
 import { MerchantAvatar } from "./merchant-avatar";
 import type {
   AccountDTO,
@@ -177,11 +178,7 @@ function ReviewItemCard({
           onChange={(e) => setCategoryId(e.target.value)}
           className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs"
         >
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
+          <CategorySelectOptions categories={categories} />
         </select>
         <select
           value={accountId}
@@ -311,6 +308,7 @@ export function ReviewPanel({
                       merchant={tx.merchant}
                       type={tx.type}
                       categoryId={tx.categoryId}
+                      accountId={tx.accountId}
                       categoryColor={cat?.color}
                       size="sm"
                     />

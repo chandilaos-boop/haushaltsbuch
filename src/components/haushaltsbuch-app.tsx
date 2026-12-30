@@ -44,8 +44,10 @@ import {
 } from "@/lib/theme";
 import { CategoryBreakdownList, DailySpendingChart } from "./charts";
 import { MerchantAvatar } from "./merchant-avatar";
+import { CategorySelectOptions } from "./category-options";
 import { TransactionModal } from "./transaction-modal";
 import { ReviewPanel } from "./review-panel";
+import { RecurringPanel } from "./recurring-panel";
 import { SettingsPanel } from "./settings-panel";
 import { YearlyPanel } from "./yearly-panel";
 import type {
@@ -54,11 +56,18 @@ import type {
   TransactionDTO,
 } from "./types";
 
-type TabKey = "overview" | "yearly" | "transactions" | "review" | "settings";
+type TabKey =
+  | "overview"
+  | "yearly"
+  | "recurring"
+  | "transactions"
+  | "review"
+  | "settings";
 
 const TAB_SHORTCUTS: TabKey[] = [
   "overview",
   "yearly",
+  "recurring",
   "transactions",
   "review",
   "settings",
@@ -157,7 +166,7 @@ export function HaushaltsbuchApp() {
         return;
       }
 
-      if (/^[1-5]$/.test(e.key)) {
+      if (/^[1-6]$/.test(e.key)) {
         const idx = Number(e.key) - 1;
         e.preventDefault();
         setTab(TAB_SHORTCUTS[idx]);
@@ -307,6 +316,7 @@ export function HaushaltsbuchApp() {
   }> = [
     { key: "overview", label: "Monat", icon: LayoutDashboard },
     { key: "yearly", label: "Jahr", icon: CalendarRange },
+    { key: "recurring", label: "Fixkosten", icon: Repeat },
     { key: "transactions", label: "Buchungen", icon: List },
     {
       key: "review",
@@ -825,11 +835,9 @@ export function HaushaltsbuchApp() {
                   className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs"
                 >
                   <option value="">Alle Kategorien</option>
-                  {(dashboard?.categories ?? []).map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
+                  <CategorySelectOptions
+                    categories={dashboard?.categories ?? []}
+                  />
                 </select>
                 <select
                   value={filterAccount}
@@ -905,6 +913,7 @@ export function HaushaltsbuchApp() {
                                     merchant={tx.merchant}
                                     type={tx.type}
                                     categoryId={tx.categoryId}
+                                    accountId={tx.accountId}
                                     categoryColor={cat?.color}
                                   />
                                   <div className="min-w-0 space-y-0.5">
@@ -1030,6 +1039,18 @@ export function HaushaltsbuchApp() {
           )}
 
           {/* TAB: REVIEW */}
+          {tab === "recurring" && (
+            <RecurringPanel
+              month={month}
+              refreshTick={refreshTick}
+              onDataChanged={() => void fetchAll()}
+              onOpenTransactionsForCategory={(catId) => {
+                setFilterCategory(catId);
+                setTab("transactions");
+              }}
+            />
+          )}
+
           {tab === "review" && (
             <ReviewPanel
               rawNotifications={reviewRaw}
@@ -1057,7 +1078,7 @@ export function HaushaltsbuchApp() {
 
       {/* Mobile Bottom Navigation */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-6">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.key;
@@ -1066,16 +1087,16 @@ export function HaushaltsbuchApp() {
                 key={item.key}
                 type="button"
                 onClick={() => setTab(item.key)}
-                className={`relative flex flex-col items-center justify-center py-2.5 text-[11px] font-medium ${
+                className={`relative flex flex-col items-center justify-center py-2.5 text-[10px] font-medium ${
                   active
                     ? "text-teal-600 dark:text-teal-400"
                     : "text-[var(--text-muted)]"
                 }`}
               >
                 <Icon className="h-5 w-5 mb-0.5" />
-                <span>{item.label}</span>
+                <span className="truncate max-w-full px-0.5">{item.label}</span>
                 {item.badge !== undefined && (
-                  <span className="absolute top-1.5 right-4 rounded-full bg-amber-500 text-white px-1.5 text-[9px] font-bold">
+                  <span className="absolute top-1.5 right-2 rounded-full bg-amber-500 text-white px-1.5 text-[9px] font-bold">
                     {item.badge}
                   </span>
                 )}

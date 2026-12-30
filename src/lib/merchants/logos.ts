@@ -1,8 +1,34 @@
+export type CustomLogoId =
+  | "ulenspiegel"
+  | "land-hessen"
+  | "qick"
+  | "paypal"
+  | "solo"
+  | "asia-loop"
+  | "crunchy-kebab"
+  | "kassel-huskies"
+  | "cursor";
+
+export const CUSTOM_LOGO_PATHS: Record<
+  CustomLogoId,
+  { src: string; fit: "cover" | "contain" }
+> = {
+  ulenspiegel: { src: "/logos/ulenspiegel.png", fit: "contain" },
+  "land-hessen": { src: "/logos/land-hessen.png", fit: "contain" },
+  qick: { src: "/logos/qick.png", fit: "cover" },
+  paypal: { src: "/logos/paypal.png", fit: "contain" },
+  solo: { src: "/logos/solo.png", fit: "cover" },
+  "asia-loop": { src: "/logos/asia-loop.png", fit: "contain" },
+  "crunchy-kebab": { src: "/logos/crunchy-kebab.png", fit: "cover" },
+  "kassel-huskies": { src: "/logos/kassel-huskies.png", fit: "contain" },
+  cursor: { src: "/logos/cursor.png", fit: "contain" },
+};
+
 export interface MerchantBrandMatch {
   brand: string;
   domain?: string;
-  /** Built-in custom logo identifier (e.g. for local places without a domain logo). */
-  customIcon?: "ulenspiegel" | "land-hessen";
+  /** Built-in custom logo identifier (e.g. for local places or custom-supplied brand logos). */
+  customIcon?: CustomLogoId;
   /** Optional background color behind the logo for contrast (defaults to white). */
   bgColor?: string;
 }
@@ -10,7 +36,7 @@ export interface MerchantBrandMatch {
 interface BrandRule {
   brand: string;
   domain?: string;
-  customIcon?: "ulenspiegel" | "land-hessen";
+  customIcon?: CustomLogoId;
   patterns: string[];
   bgColor?: string;
 }
@@ -21,7 +47,21 @@ interface BrandRule {
  */
 const BRAND_RULES: BrandRule[] = [
   // --- Supermärkte & Lebensmittel ---
-  { brand: "EDEKA", domain: "edeka.de", patterns: ["edeka", "e center", "ecenter", "e-center", "marktkauf", "nahkauf"] },
+  {
+    brand: "EDEKA",
+    domain: "edeka.de",
+    patterns: [
+      "edeka",
+      "e center",
+      "ecenter",
+      "e-center",
+      "marktkauf",
+      "nahkauf",
+      "nah-kauf",
+      "nah kauf",
+      "berszinsk",
+    ],
+  },
   { brand: "REWE", domain: "rewe.de", patterns: ["rewe"] },
   { brand: "ALDI", domain: "aldi-nord.de", patterns: ["aldi", "aldi nord", "aldi sued", "aldi süd"] },
   { brand: "Lidl", domain: "lidl.de", patterns: ["lidl"] },
@@ -69,7 +109,8 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "Google", domain: "google.com", patterns: ["google", "youtube", "g.co"] },
   { brand: "Microsoft", domain: "microsoft.com", patterns: ["microsoft", "xbox", "office 365", "msft"] },
   { brand: "OpenAI", domain: "openai.com", patterns: ["openai", "chatgpt"] },
-  { brand: "Anthropic", domain: "anthropic.com", patterns: ["anthropic", "claude.ai", "claude pro"] },
+  { brand: "Anthropic", domain: "anthropic.com", patterns: ["anthropic", "claude.ai", "claude pro", "claude"] },
+  { brand: "Cursor", customIcon: "cursor", patterns: ["cursor", "cursor.sh", "cursor.com", "anysphere"], bgColor: "#ffffff" },
   { brand: "Netflix", domain: "netflix.com", patterns: ["netflix"] },
   { brand: "Spotify", domain: "spotify.com", patterns: ["spotify"] },
   { brand: "Disney+", domain: "disneyplus.com", patterns: ["disney+", "disney plus", "disneyplus"] },
@@ -142,7 +183,7 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "ADAC", domain: "adac.de", patterns: ["adac"] },
   { brand: "TIER", domain: "tier.app", patterns: ["tier mobility"] },
   { brand: "Lime", domain: "li.me", patterns: ["lime"] },
-  { brand: "Qick", domain: "qickscooters.com", patterns: ["qick", "quick scooter", "quick roller"], bgColor: "#facc15" },
+  { brand: "Qick", customIcon: "qick", patterns: ["qick", "quick scooter", "quick roller"], bgColor: "#ffff00" },
   { brand: "KVG Kassel", domain: "kvg.de", patterns: ["kvg", "kasseler verkehrs", "kassel verk", "nvv"] },
 
   // --- Essen, Cafés & Lieferdienste ---
@@ -162,7 +203,10 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "dean&david", domain: "deananddavid.com", patterns: ["dean&david", "dean and david"] },
   { brand: "Hans im Glück", domain: "hansimglueck-burgergrill.de", patterns: ["hans im glück", "hans im glueck"] },
   { brand: "Too Good To Go", domain: "toogoodtogo.com", patterns: ["too good to go", "toogoodtogo"] },
-  { brand: "Ulenspiegel", customIcon: "ulenspiegel", patterns: ["ulenspiegel", "eulenspiegel"], bgColor: "#fef3c7" },
+  { brand: "Ulenspiegel", customIcon: "ulenspiegel", patterns: ["ulenspiegel", "eulenspiegel"], bgColor: "#ffffff" },
+  { brand: "SOLO", customIcon: "solo", patterns: ["solo pizzeria", "pizzeria solo", "solo biologica", "solo"], bgColor: "#044343" },
+  { brand: "Asia Loop", customIcon: "asia-loop", patterns: ["asia loop", "asialoop"], bgColor: "#ffffff" },
+  { brand: "Crunchy Kebab", customIcon: "crunchy-kebab", patterns: ["crunchy kebab", "fatma bavli", "bavli"], bgColor: "#111111" },
 
   // --- Shopping, Elektronik & Mode ---
   { brand: "Zalando", domain: "zalando.de", patterns: ["zalando"] },
@@ -200,7 +244,7 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "Trade Republic", domain: "traderepublic.com", patterns: ["trade republic", "traderepublic", "sparplan"] },
   { brand: "N26", domain: "n26.com", patterns: ["n26"] },
   { brand: "comdirect", domain: "comdirect.de", patterns: ["comdirect"] },
-  { brand: "PayPal", domain: "paypal.com", patterns: ["paypal", "pay pal", "pp.", "pp *"] },
+  { brand: "PayPal", customIcon: "paypal", patterns: ["paypal", "pay pal", "pp.", "pp *"], bgColor: "#ffffff" },
   { brand: "Klarna", domain: "klarna.com", patterns: ["klarna"] },
   { brand: "Sparkasse", domain: "sparkasse.de", patterns: ["sparkasse"] },
   { brand: "ING", domain: "ing.de", patterns: ["ing-diba", "ing diba"] },
@@ -217,8 +261,19 @@ const BRAND_RULES: BrandRule[] = [
 
   // --- Fitness, Sport, Kultur & Bildung ---
   { brand: "Wellhub", domain: "wellhub.com", patterns: ["wellhub", "gympass"] },
-  { brand: "EC Kassel Huskies", domain: "kassel-huskies.de", patterns: ["kassel huskies", "ec kassel", "huskies"] },
-  { brand: "Probonio Arena", domain: "probonio-arena.de", patterns: ["nordhessen arena", "probonio arena", "probonio"] },
+  {
+    brand: "EC Kassel Huskies",
+    customIcon: "kassel-huskies",
+    patterns: [
+      "kassel huskies",
+      "ec kassel",
+      "huskies",
+      "nordhessen arena",
+      "probonio arena",
+      "probonio",
+    ],
+    bgColor: "#ffffff",
+  },
   { brand: "Universität Kassel", domain: "uni-kassel.de", patterns: ["universität kassel", "universitaet kassel", "uni kassel", "uni-kassel", "studierendenwerk kassel"] },
   { brand: "McFIT", domain: "mcfit.com", patterns: ["mcfit", "rsg group"] },
   { brand: "FitX", domain: "fitx.de", patterns: ["fitx"] },
