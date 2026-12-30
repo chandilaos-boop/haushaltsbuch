@@ -212,6 +212,30 @@ export const DEFAULT_CATEGORIES = [
     sortOrder: 125,
   },
   {
+    id: "cat_verkaeufe",
+    name: "Verkäufe",
+    kind: "income",
+    color: "#10b981",
+    isBudgetRelevant: false,
+    sortOrder: 126,
+  },
+  {
+    id: "cat_kapitalertraege",
+    name: "Kapitalerträge",
+    kind: "income",
+    color: "#14b8a6",
+    isBudgetRelevant: false,
+    sortOrder: 127,
+  },
+  {
+    id: "cat_bonusprogramme",
+    name: "Bonusprogramme",
+    kind: "income",
+    color: "#06b6d4",
+    isBudgetRelevant: false,
+    sortOrder: 128,
+  },
+  {
     id: "cat_einnahmen_sonstige",
     name: "Sonstige Einnahmen",
     kind: "income",
@@ -307,4 +331,59 @@ export async function seedDefaults(db: AppDatabase): Promise<void> {
         eq(transactions.type, "expense")
       )
     );
+
+  // Idempotent cleanup of existing transactions (respecting manual overrides)
+  const existingTxs = await db
+    .select({
+      id: transactions.id,
+      merchant: transactions.merchant,
+      note: transactions.note,
+      type: transactions.type,
+      categoryId: transactions.categoryId,
+      manualOverrideFields: transactions.manualOverrideFields,
+    })
+    .from(transactions);
+
+  for (const tx of existingTxs) {
+    const overrides = new Set(tx.manualOverrideFields ?? []);
+    const updates: Partial<typeof transactions.$inferInsert> = {};
+
+    if (!overrides.has("merchant") && /universitaet\s+kassel/i.test(tx.merchant)) {
+      updates.merchant = tx.merchant.replace(
+        /universitaet\s+kassel/gi,
+        "Universität Kassel"
+      );
+    }
+
+    const hay = `${tx.merchant} ${tx.note}`.toLowerCase();
+
+    // Sparplan is always an investment, never an internal transfer
+    if (
+      (tx.type === "transfer" || tx.categoryId === "cat_transfer") &&
+      /\b(sparplan|savings\s+plan)\b/i.test(hay)
+    ) {
+      if (!overrides.has("type")) updates.type = "investment";
+      if (!overrides.has("categoryId")) updates.categoryId = "cat_investitionen";
+    }
+
+    // Re-categorize Trade Republic Saveback / Zinsen previously stored under Sonstige Einnahmen
+    if (
+      tx.type === "income" &&
+      tx.categoryId === "cat_einnahmen_sonstige" &&
+      !overrides.has("categoryId")
+    ) {
+      if (/\b(saveback|cashback|bonus|prämie|reward)\b/i.test(hay)) {
+        updates.categoryId = "cat_bonusprogramme";
+      } else if (/\b(zinsen|zinsgutschrift|dividende|ausschüttung|kapitalertr)\b/i.test(hay)) {
+        updates.categoryId = "cat_kapitalertraege";
+      }
+    }
+
+    if (Object.keys(updates).length > 0) {
+      await db
+        .update(transactions)
+        .set(updates)
+        .where(eq(transactions.id, tx.id));
+    }
+  }
 }

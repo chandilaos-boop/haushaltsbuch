@@ -11,7 +11,7 @@ import {
   type PgliteDatabase,
 } from "drizzle-orm/pglite";
 import * as schema from "./schema";
-import { seedDefaults } from "./seed";
+import { DEFAULT_ACCOUNTS, DEFAULT_CATEGORIES, seedDefaults } from "./seed";
 import { INITIAL_MIGRATION_SQL } from "./migration-sql";
 
 export type AppDatabase =
@@ -75,13 +75,24 @@ async function ensurePostgresSchemaAndSeeds(pool: Pool, db: AppDatabase): Promis
     return;
   }
 
-  // Only seed if default tables are empty
-  const counts = await pool.query<{ acc_cnt: number; cat_cnt: number }>(`
-    SELECT
-      (SELECT COUNT(*)::int FROM accounts) AS acc_cnt,
-      (SELECT COUNT(*)::int FROM categories) AS cat_cnt
-  `);
-  if ((counts.rows[0]?.acc_cnt ?? 0) === 0 || (counts.rows[0]?.cat_cnt ?? 0) === 0) {
+  // Sync default accounts & categories if any default is missing or outdated
+  const [existingAccounts, existingCategories] = await Promise.all([
+    pool.query<{ id: string }>(`SELECT id FROM accounts`),
+    pool.query<{ id: string; name: string; kind: string }>(
+      `SELECT id, name, kind FROM categories`
+    ),
+  ]);
+  const accIds = new Set(existingAccounts.rows.map((r) => r.id));
+  const catById = new Map(existingCategories.rows.map((r) => [r.id, r]));
+
+  const needsSeed =
+    DEFAULT_ACCOUNTS.some((a) => !accIds.has(a.id)) ||
+    DEFAULT_CATEGORIES.some((c) => {
+      const found = catById.get(c.id);
+      return !found || found.name !== c.name || found.kind !== c.kind;
+    });
+
+  if (needsSeed) {
     await seedDefaults(db);
   }
 }

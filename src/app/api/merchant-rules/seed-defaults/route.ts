@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { merchantRules, transactions } from "@/db/schema";
+import { seedDefaults } from "@/db/seed";
 import { requireOwnerSession } from "@/lib/auth";
 import {
   DEFAULT_MERCHANT_RULES,
@@ -19,9 +20,12 @@ export async function POST(request: Request) {
   };
   const applyToExisting = body.applyToExisting !== false;
 
-  const db = await getDb();
+  try {
+    const db = await getDb();
+    // Ensure all default categories (Wohnen, Versicherungen, Verträge, Abos, Schuldentilgung, etc.) exist
+    await seedDefaults(db);
 
-  const existingRules = await db.select().from(merchantRules);
+    const existingRules = await db.select().from(merchantRules);
   const existingPatterns = new Set(
     existingRules.map((r) => r.matchPattern.trim().toLowerCase())
   );
@@ -136,9 +140,14 @@ export async function POST(request: Request) {
     }
   }
 
-  return NextResponse.json({
-    insertedRulesCount,
-    updatedTransactionsCount,
-    totalRulesCount: allRules.length,
-  });
+    return NextResponse.json({
+      insertedRulesCount,
+      updatedTransactionsCount,
+      totalRulesCount: allRules.length,
+    });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Unbekannter Fehler beim Anwenden der Regeln.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }

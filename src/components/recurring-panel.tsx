@@ -138,7 +138,12 @@ export function RecurringPanel({
         await load();
         onDataChanged();
       } else {
-        setStatusMessage("Standard-Regeln konnten nicht angewendet werden.");
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        setStatusMessage(
+          errData.error
+            ? `Fehler: ${errData.error}`
+            : `Standard-Regeln konnten nicht angewendet werden (HTTP ${res.status}).`
+        );
       }
     } finally {
       setSeeding(false);
