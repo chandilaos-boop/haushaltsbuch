@@ -1,0 +1,380 @@
+import crypto from "node:crypto";
+import { eq, inArray } from "drizzle-orm";
+import type { AppDatabase } from "@/db/client";
+import { merchantRules, transactions } from "@/db/schema";
+import { seedDefaults } from "@/db/seed";
+import {
+  DEFAULT_MERCHANT_RULES,
+  DEFAULT_RULES_VERSION,
+  OBSOLETE_DEFAULT_RULE_PATTERNS,
+} from "./default-recurring-rules";
+import { findMatchingMerchantRule } from "./merchant-rules";
+import { getBerlinDayOfMonth, getBerlinMonthKey } from "./timezone";
+
+export interface SyncDefaultRulesResult {
+  insertedRulesCount: number;
+  updatedRulesCount: number;
+  updatedTransactionsCount: number;
+  deduplicatedExcelRowsCount: number;
+  totalRulesCount: number;
+}
+
+const globalForRuleSync = globalThis as unknown as {
+  __haushaltsbuchRulesSyncedVersion?: number;
+  __haushaltsbuchRulesSyncPromise?: Promise<SyncDefaultRulesResult> | null;
+};
+
+/**
+ * Automatically ensures default rules are in sync once per server instance/version
+ * so the user never has to click a manual button after updates.
+ */
+export async function ensureDefaultRulesSynced(
+  db: AppDatabase
+): Promise<void> {
+  if (globalForRuleSync.__haushaltsbuchRulesSyncedVersion === DEFAULT_RULES_VERSION) {
+    return;
+  }
+  if (!globalForRuleSync.__haushaltsbuchRulesSyncPromise) {
+    globalForRuleSync.__haushaltsbuchRulesSyncPromise = syncDefaultMerchantRules(
+      db,
+      { applyToExisting: true }
+    )
+      .then((res) => {
+        globalForRuleSync.__haushaltsbuchRulesSyncedVersion =
+          DEFAULT_RULES_VERSION;
+        return res;
+      })
+      .finally(() => {
+        globalForRuleSync.__haushaltsbuchRulesSyncPromise = null;
+      });
+  }
+  await globalForRuleSync.__haushaltsbuchRulesSyncPromise;
+}
+
+export async function syncDefaultMerchantRules(
+  db: AppDatabase,
+  options: { applyToExisting?: boolean } = {}
+): Promise<SyncDefaultRulesResult> {
+  const applyToExisting = options.applyToExisting !== false;
+
+  // Ensure all default categories exist
+  await seedDefaults(db);
+
+  // Remove obsolete default rules
+  if (OBSOLETE_DEFAULT_RULE_PATTERNS.length > 0) {
+    await db
+      .delete(merchantRules)
+      .where(
+        inArray(merchantRules.matchPattern, OBSOLETE_DEFAULT_RULE_PATTERNS)
+      );
+  }
+
+  const existingRules = await db.select().from(merchantRules);
+  const existingByPattern = new Map(
+    existingRules.map((r) => [r.matchPattern.trim().toLowerCase(), r])
+  );
+
+  let insertedRulesCount = 0;
+  let updatedRulesCount = 0;
+  for (const seed of DEFAULT_MERCHANT_RULES) {
+    const pat = seed.matchPattern.trim().toLowerCase();
+    const existing = existingByPattern.get(pat);
+
+    if (!existing) {
+      await db
+        .insert(merchantRules)
+        .values({
+          id: `rule_${crypto.randomUUID()}`,
+          matchPattern: pat,
+          normalizedMerchant: seed.normalizedMerchant,
+          categoryId: seed.categoryId,
+          accountId: null,
+          isRecurring: seed.isRecurring,
+          recurrenceIntervalValue: seed.recurrenceIntervalValue,
+          recurrenceIntervalUnit: seed.recurrenceIntervalUnit,
+        })
+        .onConflictDoNothing();
+      insertedRulesCount++;
+    } else {
+      const needsUpdate =
+        existing.normalizedMerchant !== seed.normalizedMerchant ||
+        existing.categoryId !== seed.categoryId ||
+        existing.isRecurring !== seed.isRecurring ||
+        existing.recurrenceIntervalValue !== seed.recurrenceIntervalValue ||
+        existing.recurrenceIntervalUnit !== seed.recurrenceIntervalUnit;
+
+      if (needsUpdate) {
+        await db
+          .update(merchantRules)
+          .set({
+            normalizedMerchant: seed.normalizedMerchant,
+            categoryId: seed.categoryId,
+            isRecurring: seed.isRecurring,
+            recurrenceIntervalValue: seed.recurrenceIntervalValue,
+            recurrenceIntervalUnit: seed.recurrenceIntervalUnit,
+            updatedAt: new Date(),
+          })
+          .where(eq(merchantRules.id, existing.id));
+        updatedRulesCount++;
+      }
+    }
+  }
+
+  const allRules = await db.select().from(merchantRules);
+  const preferredTypeByPattern = new Map(
+    DEFAULT_MERCHANT_RULES.filter((r) => r.preferredType).map((r) => [
+      r.matchPattern.trim().toLowerCase(),
+      r.preferredType!,
+    ])
+  );
+
+  let updatedTransactionsCount = 0;
+  let deduplicatedExcelRowsCount = 0;
+
+  if (applyToExisting) {
+    const allTxs = await db.select().from(transactions);
+    for (const tx of allTxs) {
+      if (tx.status === "ignored") continue;
+
+      const overrides = new Set(tx.manualOverrideFields ?? []);
+      const updates: Partial<typeof transactions.$inferInsert> = {};
+      let changed = false;
+
+      const merchantLower = tx.merchant.trim().toLowerCase();
+
+      // Special amount-based cases
+      if (merchantLower.includes("apple.com/bill") && tx.amountCents === 9899) {
+        if (
+          !overrides.has("merchant") &&
+          tx.merchant !== "Apple Developer Account"
+        ) {
+          updates.merchant = "Apple Developer Account";
+          changed = true;
+        }
+        if (!overrides.has("categoryId") && tx.categoryId !== "cat_abos") {
+          updates.categoryId = "cat_abos";
+          changed = true;
+        }
+        if (
+          !overrides.has("isRecurring") &&
+          (!tx.isRecurring ||
+            tx.recurrenceIntervalValue !== 1 ||
+            tx.recurrenceIntervalUnit !== "years")
+        ) {
+          updates.isRecurring = true;
+          updates.recurrenceIntervalValue = 1;
+          updates.recurrenceIntervalUnit = "years";
+          changed = true;
+        }
+      } else if (
+        merchantLower.includes("apple.com/bill") &&
+        tx.amountCents === 999
+      ) {
+        if (!overrides.has("merchant") && tx.merchant !== "iCloud") {
+          updates.merchant = "iCloud";
+          changed = true;
+        }
+        if (!overrides.has("categoryId") && tx.categoryId !== "cat_abos") {
+          updates.categoryId = "cat_abos";
+          changed = true;
+        }
+        if (
+          !overrides.has("isRecurring") &&
+          (!tx.isRecurring ||
+            tx.recurrenceIntervalValue !== 1 ||
+            tx.recurrenceIntervalUnit !== "months")
+        ) {
+          updates.isRecurring = true;
+          updates.recurrenceIntervalValue = 1;
+          updates.recurrenceIntervalUnit = "months";
+          changed = true;
+        }
+      } else if (
+        merchantLower.includes("apple.com/bill") &&
+        tx.amountCents === 2200
+      ) {
+        // 22,00 € via Apple.com/Bill is Claude Pro subscription
+        if (!overrides.has("merchant") && tx.merchant !== "Claude") {
+          updates.merchant = "Claude";
+          changed = true;
+        }
+        if (!overrides.has("categoryId") && tx.categoryId !== "cat_abos") {
+          updates.categoryId = "cat_abos";
+          changed = true;
+        }
+        if (
+          !overrides.has("isRecurring") &&
+          (!tx.isRecurring ||
+            tx.recurrenceIntervalValue !== 1 ||
+            tx.recurrenceIntervalUnit !== "months")
+        ) {
+          updates.isRecurring = true;
+          updates.recurrenceIntervalValue = 1;
+          updates.recurrenceIntervalUnit = "months";
+          changed = true;
+        }
+      } else if (
+        (merchantLower.includes("claude") ||
+          merchantLower.includes("anthropic")) &&
+        tx.amountCents <= 700
+      ) {
+        // Extra usage credits (e.g. 5,95 €) are one-time, not monthly subscription
+        if (!overrides.has("categoryId") && tx.categoryId !== "cat_technik") {
+          updates.categoryId = "cat_technik";
+          changed = true;
+        }
+        if (!overrides.has("isRecurring") && tx.isRecurring) {
+          updates.isRecurring = false;
+          updates.recurrenceIntervalValue = null;
+          updates.recurrenceIntervalUnit = null;
+          changed = true;
+        }
+      } else if (
+        merchantLower.includes("hochschulsport") &&
+        tx.amountCents >= 1000
+      ) {
+        // Course fees (e.g. 15,00 € dance course) are variable Sport expenses, not fixed membership
+        if (
+          !overrides.has("merchant") &&
+          tx.merchant !== "Hochschulsport Kurs"
+        ) {
+          updates.merchant = "Hochschulsport Kurs";
+          changed = true;
+        }
+        if (!overrides.has("categoryId") && tx.categoryId !== "cat_sport") {
+          updates.categoryId = "cat_sport";
+          changed = true;
+        }
+        if (!overrides.has("isRecurring") && tx.isRecurring) {
+          updates.isRecurring = false;
+          updates.recurrenceIntervalValue = null;
+          updates.recurrenceIntervalUnit = null;
+          changed = true;
+        }
+      } else if (
+        merchantLower === "fahrrad" &&
+        tx.isRecurring &&
+        !overrides.has("isRecurring")
+      ) {
+        updates.isRecurring = false;
+        updates.recurrenceIntervalValue = null;
+        updates.recurrenceIntervalUnit = null;
+        changed = true;
+      } else if (
+        merchantLower === "schuldentilgung" &&
+        tx.isRecurring &&
+        !overrides.has("isRecurring")
+      ) {
+        updates.isRecurring = false;
+        updates.recurrenceIntervalValue = null;
+        updates.recurrenceIntervalUnit = null;
+        changed = true;
+      } else {
+        const matched = findMatchingMerchantRule(allRules, tx.merchant, tx.note);
+        if (matched) {
+          if (
+            matched.categoryId &&
+            !overrides.has("categoryId") &&
+            tx.categoryId !== matched.categoryId
+          ) {
+            updates.categoryId = matched.categoryId;
+            changed = true;
+          }
+          if (
+            matched.normalizedMerchant &&
+            !overrides.has("merchant") &&
+            tx.merchant !== matched.normalizedMerchant
+          ) {
+            updates.merchant = matched.normalizedMerchant;
+            changed = true;
+          }
+          const preferredType = preferredTypeByPattern.get(
+            matched.matchPattern.trim().toLowerCase()
+          );
+          if (
+            preferredType &&
+            !overrides.has("type") &&
+            tx.type !== preferredType &&
+            (tx.type === "expense" || tx.type === "transfer")
+          ) {
+            updates.type = preferredType;
+            changed = true;
+          }
+          if (!overrides.has("isRecurring")) {
+            const nextRec = matched.isRecurring;
+            const nextVal = nextRec ? (matched.recurrenceIntervalValue ?? 1) : null;
+            const nextUnit = nextRec
+              ? (matched.recurrenceIntervalUnit ?? "months")
+              : null;
+            if (
+              tx.isRecurring !== nextRec ||
+              tx.recurrenceIntervalValue !== nextVal ||
+              tx.recurrenceIntervalUnit !== nextUnit
+            ) {
+              updates.isRecurring = nextRec;
+              updates.recurrenceIntervalValue = nextVal;
+              updates.recurrenceIntervalUnit = nextUnit;
+              changed = true;
+            }
+          }
+        }
+      }
+
+      if (changed) {
+        updates.updatedAt = new Date();
+        await db
+          .update(transactions)
+          .set(updates)
+          .where(eq(transactions.id, tx.id));
+        updatedTransactionsCount++;
+      }
+    }
+
+    // Deduplicate Excel matrix rows (acc_other on day 1 of a month) when a real bank
+    // booking (acc_n26, acc_comdirect, acc_trade_republic, acc_paypal) already exists
+    // for the exact same normalized recurring merchant in the same month.
+    const refreshedTxs = await db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.status, "confirmed"));
+
+    const realBankMerchantMonths = new Set<string>();
+    for (const tx of refreshedTxs) {
+      if (!tx.isRecurring) continue;
+      if (!tx.accountId || tx.accountId === "acc_other") continue;
+      const key = `${tx.merchant.trim().toLowerCase()}|${getBerlinMonthKey(tx.occurredAt)}`;
+      realBankMerchantMonths.add(key);
+    }
+
+    for (const tx of refreshedTxs) {
+      if (!tx.isRecurring) continue;
+      if (tx.accountId !== "acc_other") continue;
+      if (getBerlinDayOfMonth(tx.occurredAt) !== 1) continue;
+      const overrides = new Set(tx.manualOverrideFields ?? []);
+      if (overrides.has("status")) continue;
+
+      const key = `${tx.merchant.trim().toLowerCase()}|${getBerlinMonthKey(tx.occurredAt)}`;
+      if (realBankMerchantMonths.has(key)) {
+        await db
+          .update(transactions)
+          .set({
+            status: "ignored",
+            note: tx.note
+              ? `${tx.note} · Duplikat (bereits über Bankkonto erfasst)`
+              : "Duplikat (bereits über Bankkonto erfasst)",
+            updatedAt: new Date(),
+          })
+          .where(eq(transactions.id, tx.id));
+        deduplicatedExcelRowsCount++;
+      }
+    }
+  }
+
+  return {
+    insertedRulesCount,
+    updatedRulesCount,
+    updatedTransactionsCount,
+    deduplicatedExcelRowsCount,
+    totalRulesCount: allRules.length,
+  };
+}

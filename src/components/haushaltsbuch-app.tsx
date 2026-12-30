@@ -414,7 +414,7 @@ export function HaushaltsbuchApp() {
       <div className="flex-1 lg:pl-64 pb-24 lg:pb-10">
         {/* Top Bar */}
         <header className="fixed top-0 inset-x-0 lg:sticky lg:inset-x-auto z-30 border-b border-[var(--border)] bg-[var(--bg)] px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+0.85rem)] pb-3">
-          <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
+          <div className="max-w-[1680px] mx-auto flex items-center justify-between gap-2">
             {/* Month Switcher */}
             <div className="flex items-center gap-1.5 min-w-0">
               <button
@@ -517,7 +517,7 @@ export function HaushaltsbuchApp() {
           </div>
         </header>
 
-        <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-[calc(env(safe-area-inset-top)+5.25rem)] pb-6 lg:py-6 space-y-6">
+        <main className="max-w-[1680px] mx-auto px-4 sm:px-6 pt-[calc(env(safe-area-inset-top)+5.25rem)] pb-6 lg:py-6 space-y-6">
           {/* Offline Banner */}
           {isOffline && (
             <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">

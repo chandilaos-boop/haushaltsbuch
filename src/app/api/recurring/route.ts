@@ -3,7 +3,11 @@ import { asc, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { accounts, categories, merchantRules, transactions } from "@/db/schema";
 import { requireOwnerSession } from "@/lib/auth";
-import { FIXED_COST_CATEGORY_IDS } from "@/lib/finance/default-recurring-rules";
+import {
+  DEFAULT_MERCHANT_RULES,
+  FIXED_COST_CATEGORY_IDS,
+} from "@/lib/finance/default-recurring-rules";
+import { ensureDefaultRulesSynced } from "@/lib/finance/sync-default-rules";
 import {
   findMatchingMerchantRule,
   monthlyEquivalentCents,
@@ -100,6 +104,8 @@ export async function GET(request: Request) {
   const [selectedYear, selectedMonthNum] = month.split("-").map(Number);
 
   const db = await getDb();
+  await ensureDefaultRulesSynced(db);
+
   const [allCategories, allAccounts, allRules, allTxs] = await Promise.all([
     db.select().from(categories).orderBy(asc(categories.sortOrder)),
     db.select().from(accounts),
@@ -213,6 +219,13 @@ export async function GET(request: Request) {
     }
   }
 
+  const defaultAmountByPattern = new Map(
+    DEFAULT_MERCHANT_RULES.filter((r) => r.defaultAmountCents).map((r) => [
+      r.matchPattern.trim().toLowerCase(),
+      r.defaultAmountCents!,
+    ])
+  );
+
   for (const rule of allRules) {
     if (!rule.isRecurring) continue;
     const cat = rule.categoryId ? categoryMap.get(rule.categoryId) : undefined;
@@ -231,6 +244,9 @@ export async function GET(request: Request) {
             ? "saving"
             : "expense";
 
+    const fallbackAmountCents =
+      defaultAmountByPattern.get(rule.matchPattern.trim().toLowerCase()) ?? 0;
+
     buckets.set(bucketKey, {
       key: bucketKey,
       merchant: displayName,
@@ -243,7 +259,7 @@ export async function GET(request: Request) {
         | "weeks"
         | "months"
         | "years",
-      latestAmountCents: 0,
+      latestAmountCents: fallbackAmountCents,
       currency: "EUR",
       latestOccurredAt: null,
       bookedInMonth: false,

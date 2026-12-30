@@ -36,6 +36,10 @@ describe("Händler-Logo-Zuordnung", () => {
     expect(resolveMerchantBrand("YouTube Premium")?.customIcon).toBe("youtube");
     expect(resolveMerchantBrand("Amazon Prime")?.customIcon).toBe("amazon-prime");
     expect(resolveMerchantBrand("DartsOn")?.customIcon).toBe("dartson");
+    expect(resolveMerchantBrand("Dart App")?.customIcon).toBe("dartson");
+    expect(resolveMerchantBrand("Haftpflicht")?.customIcon).toBe("huk24");
+    expect(resolveMerchantBrand("Hausrat")?.customIcon).toBe("huk24");
+    expect(resolveMerchantBrand("KFZ-Haftpflicht")?.customIcon).toBe("wgv");
     expect(resolveMerchantBrand("Mitgliedschaft HPhV")?.customIcon).toBe("hphv");
     expect(resolveMerchantBrand("Stadtbibliothek")?.customIcon).toBe("stadt-kassel");
     expect(resolveMerchantBrand("KfW Studienkredit")?.customIcon).toBe("kfw");

@@ -6,10 +6,8 @@ import {
   CheckCircle2,
   Clock,
   LayoutList,
-  MinusCircle,
   Plus,
   Repeat,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -104,11 +102,6 @@ interface RecurringPayload {
   categories: CategoryDTO[];
 }
 
-function formatDueMonthsHint(dueMonths: number[]): string {
-  if (dueMonths.length === 0 || dueMonths.length === 12) return "";
-  return dueMonths.map((m) => SHORT_MONTHS[m - 1]).join(", ");
-}
-
 function compactEuro(cents: number): string {
   if (cents === 0) return "—";
   const val = cents / 100;
@@ -121,21 +114,15 @@ export function RecurringPanel({
   month,
   refreshTick,
   onDataChanged,
-  onOpenTransactionsForCategory,
 }: {
   month: string;
   refreshTick: number;
   onDataChanged: () => void;
-  onOpenTransactionsForCategory: (categoryId: string) => void;
+  onOpenTransactionsForCategory?: (categoryId: string) => void;
 }) {
   const [data, setData] = useState<RecurringPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState<"categories" | "calendar">(
-    "categories"
-  );
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
-
-  const [seeding, setSeeding] = useState(false);
+  const [viewMode, setViewMode] = useState<"month" | "calendar">("month");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const [showAddRule, setShowAddRule] = useState(false);
@@ -167,42 +154,6 @@ export function RecurringPanel({
   useEffect(() => {
     void load();
   }, [load, refreshTick]);
-
-  async function handleSeedDefaults() {
-    setSeeding(true);
-    setStatusMessage(null);
-    try {
-      const res = await fetch("/api/merchant-rules/seed-defaults", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ applyToExisting: true }),
-      });
-      if (res.ok) {
-        const resData = (await res.json()) as {
-          insertedRulesCount: number;
-          updatedRulesCount?: number;
-          updatedTransactionsCount: number;
-          totalRulesCount: number;
-        };
-        setStatusMessage(
-          `${resData.insertedRulesCount} neue, ${resData.updatedRulesCount ?? 0} aktualisierte Regeln (${resData.totalRulesCount} gesamt), ${resData.updatedTransactionsCount} Buchungen korrigiert.`
-        );
-        await load();
-        onDataChanged();
-      } else {
-        const errData = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        setStatusMessage(
-          errData.error
-            ? `Fehler: ${errData.error}`
-            : `Standard-Regeln konnten nicht angewendet werden (HTTP ${res.status}).`
-        );
-      }
-    } finally {
-      setSeeding(false);
-    }
-  }
 
   async function handleDeactivateItem(item: RecurringItemDTO) {
     setStatusMessage(null);
@@ -270,13 +221,29 @@ export function RecurringPanel({
   const accountMap = new Map(
     (data?.accounts ?? []).map((a) => [a.id, a.name])
   );
+  const categoryMap = new Map(
+    (data?.categories ?? []).map((c) => [c.id, c])
+  );
   const monthLabel = formatBerlinMonthLabel(month);
 
-  const visibleGroups = (data?.groups ?? []).filter(
-    (g) => selectedCategory === "all" || g.categoryId === selectedCategory
-  );
-  const showWealth =
-    selectedCategory === "all" || selectedCategory === "__wealth__";
+  // Flat list of ONLY Fixkosten due in the selected month
+  const dueFixedItems = (data?.groups ?? [])
+    .flatMap((g) => g.items)
+    .filter((item) => item.dueInMonth)
+    .sort((a, b) => {
+      const amtA = a.bookedInMonth ? a.monthAmountCents : a.latestAmountCents;
+      const amtB = b.bookedInMonth ? b.monthAmountCents : b.latestAmountCents;
+      return amtB - amtA || a.merchant.localeCompare(b.merchant, "de");
+    });
+
+  const dueWealthItems = (data?.wealthGroups ?? [])
+    .flatMap((g) => g.items)
+    .filter((item) => item.dueInMonth)
+    .sort((a, b) => {
+      const amtA = a.bookedInMonth ? a.monthAmountCents : a.latestAmountCents;
+      const amtB = b.bookedInMonth ? b.monthAmountCents : b.latestAmountCents;
+      return amtB - amtA || a.merchant.localeCompare(b.merchant, "de");
+    });
 
   const selectableCategories = (data?.categories ?? []).filter(
     (c) =>
@@ -293,19 +260,38 @@ export function RecurringPanel({
         <div>
           <h2 className="text-lg font-semibold">Fixkosten & Abos</h2>
           <p className="text-xs text-[var(--text-muted)]">
-            Übersicht aller Zyklen und Fälligkeiten je Monat ({monthLabel}).
+            {viewMode === "month"
+              ? `Alle Fixkosten, die im ${monthLabel} anfallen.`
+              : `Jahresplan ${data?.year ?? ""} – wann welcher Posten abgebucht wird.`}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            disabled={seeding}
-            onClick={() => void handleSeedDefaults()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-medium hover:bg-[var(--surface-muted)] disabled:opacity-50"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
-            {seeding ? "Kategorisiere…" : "Standard-Regeln anwenden"}
-          </button>
+          <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode("month")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition capitalize ${
+                viewMode === "month"
+                  ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
+                  : "text-[var(--text-muted)] hover:text-[var(--text)]"
+              }`}
+            >
+              <LayoutList className="h-3.5 w-3.5" />
+              {monthLabel}
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("calendar")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                viewMode === "calendar"
+                  ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
+                  : "text-[var(--text-muted)] hover:text-[var(--text)]"
+              }`}
+            >
+              <CalendarDays className="h-3.5 w-3.5" />
+              Jahresplan {data?.year ?? ""}
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => setShowAddRule((v) => !v)}
@@ -447,18 +433,6 @@ export function RecurringPanel({
           {/* KPI Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
-              <p className="text-xs text-[var(--text-muted)]">
-                Ø Fixkosten / Monat
-              </p>
-              <p className="text-xl sm:text-2xl font-semibold tabular-nums mt-1.5">
-                {formatCents(data.totals.fixedMonthlyCents)}
-              </p>
-              <p className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
-                {data.totals.fixedItemCount} Posten ·{" "}
-                {formatCents(data.totals.fixedYearlyCents)} / Jahr
-              </p>
-            </div>
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
               <p className="text-xs text-[var(--text-muted)] capitalize">
                 Fällig ({monthLabel})
               </p>
@@ -466,7 +440,7 @@ export function RecurringPanel({
                 {formatCents(data.totals.fixedDueThisMonthCents)}
               </p>
               <p className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
-                nur in diesem Monat fällige Posten
+                {dueFixedItems.length} Fixkosten in diesem Monat
               </p>
             </div>
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
@@ -483,6 +457,18 @@ export function RecurringPanel({
             </div>
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
               <p className="text-xs text-[var(--text-muted)]">
+                Ø Fixkosten / Monat
+              </p>
+              <p className="text-xl sm:text-2xl font-semibold tabular-nums mt-1.5">
+                {formatCents(data.totals.fixedMonthlyCents)}
+              </p>
+              <p className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
+                Jahr: {formatCents(data.totals.fixedYearlyCents)} (
+                {data.totals.fixedItemCount} Posten)
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+              <p className="text-xs text-[var(--text-muted)]">
                 Vermögensaufbau / Monat
               </p>
               <p className="text-xl sm:text-2xl font-semibold tabular-nums mt-1.5 text-sky-700 dark:text-sky-400">
@@ -494,475 +480,324 @@ export function RecurringPanel({
             </div>
           </div>
 
-          {/* View Switcher + Category Filter Pills */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 self-start">
-              <button
-                type="button"
-                onClick={() => setViewMode("categories")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                  viewMode === "categories"
-                    ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
-                    : "text-[var(--text-muted)] hover:text-[var(--text)]"
-                }`}
-              >
-                <LayoutList className="h-3.5 w-3.5" />
-                Nach Kategorie
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("calendar")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                  viewMode === "calendar"
-                    ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
-                    : "text-[var(--text-muted)] hover:text-[var(--text)]"
-                }`}
-              >
-                <CalendarDays className="h-3.5 w-3.5" />
-                Jahresplan {data.year}
-              </button>
-            </div>
-
-            {viewMode === "categories" && (
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setSelectedCategory("all")}
-                  className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                    selectedCategory === "all"
-                      ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
-                      : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
-                  }`}
-                >
-                  Alle (
-                  {data.totals.fixedItemCount + data.totals.wealthItemCount})
-                </button>
-                {data.groups.map((g) => (
-                  <button
-                    key={g.categoryId}
-                    type="button"
-                    onClick={() => setSelectedCategory(g.categoryId)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                      selectedCategory === g.categoryId
-                        ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
-                        : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
-                    }`}
-                  >
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: g.color }}
-                    />
-                    {g.categoryName} ({g.items.length})
-                  </button>
-                ))}
-                {data.wealthGroups.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedCategory("__wealth__")}
-                    className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                      selectedCategory === "__wealth__"
-                        ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
-                        : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
-                    }`}
-                  >
-                    Vermögensaufbau ({data.totals.wealthItemCount})
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* VIEW 1: 12-MONTH CALENDAR MATRIX */}
+          {/* VIEW 1: 12-MONTH CALENDAR MATRIX (FULL WIDTH) */}
           {viewMode === "calendar" ? (
-            <div className="space-y-4">
-              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-x-auto">
-                <div className="px-4 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-                  <span>
-                    Wann welcher Fixkosten-Posten im Jahr {data.year} abgebucht
-                    wird
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-x-auto">
+              <div className="px-4 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+                <span>
+                  Fixkosten-Jahresplan {data.year} – alle Zyklen und Fälligkeiten
+                  auf einen Blick
+                </span>
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
+                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                    Gebucht
                   </span>
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
-                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                      Gebucht
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-amber-400" />
-                      Geplant / Fällig
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      — Nicht fällig
-                    </span>
-                  </div>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-amber-400" />
+                    Geplant / Fällig
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    — Nicht fällig
+                  </span>
                 </div>
-                <table className="w-full text-xs tabular-nums">
-                  <thead>
-                    <tr className="border-b border-[var(--border)] text-[var(--text-muted)]">
-                      <th className="py-2.5 px-3 text-left font-medium sticky left-0 bg-[var(--surface)] z-10 min-w-44">
-                        Posten
+              </div>
+              <table className="w-full text-xs tabular-nums">
+                <thead>
+                  <tr className="border-b border-[var(--border)] text-[var(--text-muted)]">
+                    <th className="py-2.5 px-3 text-left font-medium sticky left-0 bg-[var(--surface)] z-10 min-w-44">
+                      Posten
+                    </th>
+                    <th className="py-2.5 px-2 text-left font-medium whitespace-nowrap">
+                      Zyklus
+                    </th>
+                    {SHORT_MONTHS.map((mLabel, idx) => (
+                      <th
+                        key={mLabel}
+                        className={`py-2.5 px-2 text-right font-medium whitespace-nowrap ${
+                          idx + 1 === data.selectedMonthNum
+                            ? "bg-teal-500/10 text-teal-700 dark:text-teal-300"
+                            : ""
+                        }`}
+                      >
+                        {mLabel}
                       </th>
-                      <th className="py-2.5 px-2 text-left font-medium whitespace-nowrap">
-                        Zyklus
-                      </th>
-                      {SHORT_MONTHS.map((mLabel, idx) => (
-                        <th
-                          key={mLabel}
-                          className={`py-2.5 px-2 text-right font-medium whitespace-nowrap ${
-                            idx + 1 === data.selectedMonthNum
-                              ? "bg-teal-500/10 text-teal-700 dark:text-teal-300"
-                              : ""
-                          }`}
-                        >
-                          {mLabel}
-                        </th>
-                      ))}
-                      <th className="py-2.5 px-3 text-right font-medium whitespace-nowrap">
-                        Jahr
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border)]">
-                    {data.groups.map((group) =>
-                      group.items.length === 0 ? null : (
-                        <FragmentGroupRows
-                          key={group.categoryId}
-                          group={group}
-                          selectedMonthNum={data.selectedMonthNum}
-                        />
-                      )
-                    )}
-                    <tr className="bg-[var(--surface-muted)]/70 font-semibold border-t-2 border-[var(--border)]">
-                      <td className="py-3 px-3 sticky left-0 bg-[var(--surface-muted)] z-10">
-                        Fixkosten gesamt
+                    ))}
+                    <th className="py-2.5 px-3 text-right font-medium whitespace-nowrap">
+                      Jahr
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {data.groups.map((group) =>
+                    group.items.length === 0 ? null : (
+                      <FragmentGroupRows
+                        key={group.categoryId}
+                        group={group}
+                        selectedMonthNum={data.selectedMonthNum}
+                      />
+                    )
+                  )}
+                  <tr className="bg-[var(--surface-muted)]/70 font-semibold border-t-2 border-[var(--border)]">
+                    <td className="py-3 px-3 sticky left-0 bg-[var(--surface-muted)] z-10">
+                      Fixkosten gesamt
+                    </td>
+                    <td className="py-3 px-2 text-[var(--text-muted)] font-normal">
+                      Monatssumme
+                    </td>
+                    {data.fixedMonthTotalsCents.map((cents, idx) => (
+                      <td
+                        key={idx}
+                        className={`py-3 px-2 text-right whitespace-nowrap ${
+                          idx + 1 === data.selectedMonthNum
+                            ? "bg-teal-500/15 text-teal-800 dark:text-teal-200"
+                            : ""
+                        }`}
+                      >
+                        {compactEuro(cents)}
+                      </td>
+                    ))}
+                    <td className="py-3 px-3 text-right whitespace-nowrap">
+                      {formatCents(data.totals.fixedYearlyCents)}
+                    </td>
+                  </tr>
+                  {data.wealthGroups.map((group) =>
+                    group.items.length === 0 ? null : (
+                      <FragmentGroupRows
+                        key={group.categoryId}
+                        group={group}
+                        selectedMonthNum={data.selectedMonthNum}
+                        isWealth
+                      />
+                    )
+                  )}
+                  {data.wealthGroups.length > 0 && (
+                    <tr className="bg-sky-500/5 font-semibold">
+                      <td className="py-3 px-3 sticky left-0 bg-[var(--surface)] z-10 text-sky-700 dark:text-sky-300">
+                        Vermögensaufbau
                       </td>
                       <td className="py-3 px-2 text-[var(--text-muted)] font-normal">
-                        Monatssumme
+                        Sparrate
                       </td>
-                      {data.fixedMonthTotalsCents.map((cents, idx) => (
+                      {data.wealthMonthTotalsCents.map((cents, idx) => (
                         <td
                           key={idx}
-                          className={`py-3 px-2 text-right whitespace-nowrap ${
+                          className={`py-3 px-2 text-right whitespace-nowrap text-sky-700 dark:text-sky-300 ${
                             idx + 1 === data.selectedMonthNum
-                              ? "bg-teal-500/15 text-teal-800 dark:text-teal-200"
+                              ? "bg-teal-500/10"
                               : ""
                           }`}
                         >
                           {compactEuro(cents)}
                         </td>
                       ))}
-                      <td className="py-3 px-3 text-right whitespace-nowrap">
-                        {formatCents(data.totals.fixedYearlyCents)}
+                      <td className="py-3 px-3 text-right whitespace-nowrap text-sky-700 dark:text-sky-300">
+                        {formatCents(data.totals.wealthYearlyCents)}
                       </td>
                     </tr>
-                    {data.wealthGroups.map((group) =>
-                      group.items.length === 0 ? null : (
-                        <FragmentGroupRows
-                          key={group.categoryId}
-                          group={group}
-                          selectedMonthNum={data.selectedMonthNum}
-                          isWealth
-                        />
-                      )
-                    )}
-                    {data.wealthGroups.length > 0 && (
-                      <tr className="bg-sky-500/5 font-semibold">
-                        <td className="py-3 px-3 sticky left-0 bg-[var(--surface)] z-10 text-sky-700 dark:text-sky-300">
-                          Vermögensaufbau
-                        </td>
-                        <td className="py-3 px-2 text-[var(--text-muted)] font-normal">
-                          Sparrate
-                        </td>
-                        {data.wealthMonthTotalsCents.map((cents, idx) => (
-                          <td
-                            key={idx}
-                            className={`py-3 px-2 text-right whitespace-nowrap text-sky-700 dark:text-sky-300 ${
-                              idx + 1 === data.selectedMonthNum
-                                ? "bg-teal-500/10"
-                                : ""
-                            }`}
-                          >
-                            {compactEuro(cents)}
-                          </td>
-                        ))}
-                        <td className="py-3 px-3 text-right whitespace-nowrap text-sky-700 dark:text-sky-300">
-                          {formatCents(data.totals.wealthYearlyCents)}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                  )}
+                </tbody>
+              </table>
             </div>
           ) : (
-            /* VIEW 2: CATEGORY CARDS */
-            <>
-              {selectedCategory !== "__wealth__" && (
-                <div className="space-y-4">
-                  {visibleGroups.map((group) => (
-                    <section
-                      key={group.categoryId}
-                      className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden"
-                    >
-                      <div className="px-4 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-3 bg-[var(--surface-muted)]/40">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className="h-2.5 w-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: group.color }}
-                          />
-                          <h3 className="text-sm font-semibold truncate">
-                            {group.categoryName}
-                          </h3>
-                          <span className="text-xs text-[var(--text-muted)]">
-                            {group.items.length} Posten
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-3 shrink-0 tabular-nums">
-                          <div className="text-right">
-                            <p className="text-sm font-semibold">
-                              {formatCents(group.monthlyTotalCents)}
-                              <span className="text-[11px] font-normal text-[var(--text-muted)]">
-                                {" "}
-                                Ø / Mo.
-                              </span>
-                            </p>
-                            <p className="text-[11px] text-[var(--text-muted)]">
-                              {formatCents(group.yearlyTotalCents)} / Jahr
-                            </p>
-                          </div>
-                          {group.categoryId !== "__uncategorized__" && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onOpenTransactionsForCategory(group.categoryId)
-                              }
-                              className="hidden sm:inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
-                            >
-                              Buchungen
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {group.items.length === 0 ? (
-                        <p className="px-4 py-5 text-xs text-[var(--text-muted)]">
-                          Noch keine wiederkehrenden Buchungen in dieser
-                          Kategorie.
-                        </p>
-                      ) : (
-                        <div className="divide-y divide-[var(--border)]">
-                          {group.items.map((item) => {
-                            const accName = item.accountId
-                              ? accountMap.get(item.accountId)
-                              : undefined;
-                            const isNonMonthly =
-                              item.recurrenceIntervalUnit !== "months" ||
-                              item.recurrenceIntervalValue !== 1;
-                            const dueHint = formatDueMonthsHint(item.dueMonths);
-                            return (
-                              <div
-                                key={item.key}
-                                className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--surface-muted)]/40 transition"
-                              >
-                                <div className="flex items-center gap-3 min-w-0">
-                                  <MerchantAvatar
-                                    merchant={item.merchant}
-                                    type={item.type}
-                                    categoryId={item.categoryId}
-                                    accountId={item.accountId}
-                                    size="sm"
-                                  />
-                                  <div className="min-w-0 space-y-0.5">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      <p className="text-sm font-medium truncate">
-                                        {item.merchant}
-                                      </p>
-                                      <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-teal-500/10 text-teal-700 dark:text-teal-300">
-                                        <Repeat className="h-2.5 w-2.5" />
-                                        {formatRecurrenceLabel(
-                                          true,
-                                          item.recurrenceIntervalValue,
-                                          item.recurrenceIntervalUnit
-                                        )}
-                                        {dueHint ? ` (${dueHint})` : ""}
-                                      </span>
-                                      {item.bookedInMonth ? (
-                                        <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
-                                          <CheckCircle2 className="h-2.5 w-2.5" />
-                                          Gebucht
-                                        </span>
-                                      ) : item.dueInMonth &&
-                                        item.occurrenceCount > 0 ? (
-                                        <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300">
-                                          <Clock className="h-2.5 w-2.5" />
-                                          Fällig
-                                        </span>
-                                      ) : item.occurrenceCount > 0 ? (
-                                        <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-[var(--surface-muted)] text-[var(--text-muted)]">
-                                          <MinusCircle className="h-2.5 w-2.5" />
-                                          Nicht diesen Monat
-                                        </span>
-                                      ) : (
-                                        <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-[var(--surface-muted)] text-[var(--text-muted)]">
-                                          Regel bereit
-                                        </span>
-                                      )}
-                                    </div>
-                                    <p className="text-xs text-[var(--text-muted)] truncate tabular-nums">
-                                      {accName ? `${accName} · ` : ""}
-                                      {item.latestOccurredAt
-                                        ? `Zuletzt: ${formatBerlinDateGroupLabel(getBerlinDateKey(item.latestOccurredAt))}`
-                                        : "Noch keine Buchung erfasst"}
-                                      {item.occurrenceCount > 1
-                                        ? ` · ${item.occurrenceCount}× erfasst`
-                                        : ""}
-                                    </p>
-                                  </div>
-                                </div>
-
-                                <div className="flex items-center gap-2 shrink-0">
-                                  <div className="text-right tabular-nums">
-                                    <p className="text-sm font-semibold">
-                                      {item.latestAmountCents > 0
-                                        ? formatCents(
-                                            item.monthlyEquivalentCents,
-                                            item.currency
-                                          )
-                                        : "—"}
-                                      {item.latestAmountCents > 0 && (
-                                        <span className="text-[11px] font-normal text-[var(--text-muted)]">
-                                          {" "}
-                                          / Mo.
-                                        </span>
-                                      )}
-                                    </p>
-                                    {isNonMonthly &&
-                                      item.latestAmountCents > 0 && (
-                                        <p className="text-[11px] text-[var(--text-muted)]">
-                                          {formatCents(
-                                            item.latestAmountCents,
-                                            item.currency
-                                          )}{" "}
-                                          je Abbuchung
-                                        </p>
-                                      )}
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleDeactivateItem(item)
-                                    }
-                                    title="Als beendet / nicht mehr wiederkehrend markieren"
-                                    aria-label={`${item.merchant} beenden`}
-                                    className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-red-600 hover:bg-[var(--surface-muted)] transition"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </section>
-                  ))}
-                </div>
-              )}
-
-              {/* Recurring Wealth Building Section */}
-              {showWealth && data.wealthGroups.length > 0 && (
-                <div className="space-y-3 pt-2">
+            /* VIEW 2: ONLY ITEMS DUE IN SELECTED MONTH (FLAT LIST) */
+            <div className="space-y-6">
+              <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+                <div className="px-4 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-3 bg-[var(--surface-muted)]/40">
                   <div>
-                    <h3 className="text-sm font-semibold">
-                      Wiederkehrender Vermögensaufbau
+                    <h3 className="text-sm font-semibold capitalize">
+                      Fixkosten im {monthLabel}
                     </h3>
                     <p className="text-xs text-[var(--text-muted)]">
-                      Zählt in deine Sparrate & Sparquote, nicht in die
-                      Konsum-Fixkosten.
+                      Nur Posten, die in diesem Monat fällig sind (
+                      {dueFixedItems.length} Posten).
                     </p>
                   </div>
-                  {data.wealthGroups.map((group) => (
-                    <section
-                      key={group.categoryId}
-                      className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden"
-                    >
-                      <div className="px-4 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-3 bg-sky-500/5">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className="h-2.5 w-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: group.color }}
-                          />
-                          <h4 className="text-sm font-semibold truncate">
-                            {group.categoryName}
-                          </h4>
-                          <span className="text-xs text-[var(--text-muted)]">
-                            {group.items.length} Posten
-                          </span>
-                        </div>
-                        <div className="text-right shrink-0 tabular-nums">
-                          <p className="text-sm font-semibold text-sky-700 dark:text-sky-300">
-                            {formatCents(group.monthlyTotalCents)}
-                            <span className="text-[11px] font-normal text-[var(--text-muted)]">
-                              {" "}
-                              / Mo.
-                            </span>
-                          </p>
-                          <p className="text-[11px] text-[var(--text-muted)]">
-                            {formatCents(group.yearlyTotalCents)} / Jahr
-                          </p>
-                        </div>
-                      </div>
+                  <p className="text-sm font-semibold tabular-nums">
+                    {formatCents(data.totals.fixedDueThisMonthCents)}
+                  </p>
+                </div>
 
-                      <div className="divide-y divide-[var(--border)]">
-                        {group.items.map((item) => (
-                          <div
-                            key={item.key}
-                            className="px-4 py-3 flex items-center justify-between gap-3"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <MerchantAvatar
-                                merchant={item.merchant}
-                                type={item.type}
-                                categoryId={item.categoryId}
-                                accountId={item.accountId}
-                                size="sm"
-                              />
-                              <div className="min-w-0 space-y-0.5">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <p className="text-sm font-medium truncate">
-                                    {item.merchant}
-                                  </p>
-                                  {item.bookedInMonth ? (
-                                    <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
-                                      <CheckCircle2 className="h-2.5 w-2.5" />
-                                      Gebucht
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300">
-                                      <Clock className="h-2.5 w-2.5" />
-                                      Fällig
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-xs text-[var(--text-muted)] tabular-nums">
-                                  {item.latestOccurredAt
-                                    ? `Zuletzt: ${formatBerlinDateGroupLabel(getBerlinDateKey(item.latestOccurredAt))}`
-                                    : "Noch keine Buchung erfasst"}
+                {dueFixedItems.length === 0 ? (
+                  <p className="px-4 py-6 text-xs text-[var(--text-muted)] text-center">
+                    Keine Fixkosten für {monthLabel} fällig.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[var(--border)]">
+                    {dueFixedItems.map((item) => {
+                      const cat = item.categoryId
+                        ? categoryMap.get(item.categoryId)
+                        : undefined;
+                      const accName = item.accountId
+                        ? accountMap.get(item.accountId)
+                        : undefined;
+                      const displayAmount = item.bookedInMonth
+                        ? item.monthAmountCents
+                        : item.latestAmountCents;
+
+                      return (
+                        <div
+                          key={item.key}
+                          className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--surface-muted)]/40 transition"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <MerchantAvatar
+                              merchant={item.merchant}
+                              type={item.type}
+                              categoryId={item.categoryId}
+                              accountId={item.accountId}
+                              size="sm"
+                            />
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <p className="text-sm font-medium truncate">
+                                  {item.merchant}
                                 </p>
+                                {cat && (
+                                  <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium bg-[var(--surface-muted)] text-[var(--text-muted)]">
+                                    <span
+                                      className="h-1.5 w-1.5 rounded-full"
+                                      style={{ backgroundColor: cat.color }}
+                                    />
+                                    {cat.name}
+                                  </span>
+                                )}
+                                <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-teal-500/10 text-teal-700 dark:text-teal-300">
+                                  <Repeat className="h-2.5 w-2.5" />
+                                  {formatRecurrenceLabel(
+                                    true,
+                                    item.recurrenceIntervalValue,
+                                    item.recurrenceIntervalUnit
+                                  )}
+                                </span>
+                                {item.bookedInMonth ? (
+                                  <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                                    <CheckCircle2 className="h-2.5 w-2.5" />
+                                    Gebucht
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                                    <Clock className="h-2.5 w-2.5" />
+                                    Fällig
+                                  </span>
+                                )}
                               </div>
+                              <p className="text-xs text-[var(--text-muted)] truncate tabular-nums">
+                                {accName ? `${accName} · ` : ""}
+                                {item.latestOccurredAt
+                                  ? `Zuletzt: ${formatBerlinDateGroupLabel(getBerlinDateKey(item.latestOccurredAt))}`
+                                  : "Noch keine Buchung erfasst"}
+                              </p>
                             </div>
-                            <p className="text-sm font-semibold tabular-nums text-sky-700 dark:text-sky-300 shrink-0">
-                              {item.latestAmountCents > 0
-                                ? `${formatCents(item.monthlyEquivalentCents, item.currency)} / Mo.`
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <p className="text-sm font-semibold tabular-nums">
+                              {displayAmount > 0
+                                ? formatCents(displayAmount, item.currency)
                                 : "—"}
                             </p>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeactivateItem(item)}
+                              title="Als beendet / nicht mehr wiederkehrend markieren"
+                              aria-label={`${item.merchant} beenden`}
+                              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-red-600 hover:bg-[var(--surface-muted)] transition"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
                           </div>
-                        ))}
-                      </div>
-                    </section>
-                  ))}
-                </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* Recurring Wealth Building in Selected Month */}
+              {dueWealthItems.length > 0 && (
+                <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+                  <div className="px-4 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-3 bg-sky-500/5">
+                    <div>
+                      <h3 className="text-sm font-semibold capitalize">
+                        Vermögensaufbau im {monthLabel}
+                      </h3>
+                      <p className="text-xs text-[var(--text-muted)]">
+                        Schuldentilgung & Sparplan – zählt in die Sparrate, nicht
+                        in die Konsum-Fixkosten.
+                      </p>
+                    </div>
+                    <p className="text-sm font-semibold tabular-nums text-sky-700 dark:text-sky-300">
+                      {formatCents(data.totals.wealthDueThisMonthCents)}
+                    </p>
+                  </div>
+
+                  <div className="divide-y divide-[var(--border)]">
+                    {dueWealthItems.map((item) => {
+                      const cat = item.categoryId
+                        ? categoryMap.get(item.categoryId)
+                        : undefined;
+                      const displayAmount = item.bookedInMonth
+                        ? item.monthAmountCents
+                        : item.latestAmountCents;
+                      return (
+                        <div
+                          key={item.key}
+                          className="px-4 py-3 flex items-center justify-between gap-3"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <MerchantAvatar
+                              merchant={item.merchant}
+                              type={item.type}
+                              categoryId={item.categoryId}
+                              accountId={item.accountId}
+                              size="sm"
+                            />
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <p className="text-sm font-medium truncate">
+                                  {item.merchant}
+                                </p>
+                                {cat && (
+                                  <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium bg-[var(--surface-muted)] text-[var(--text-muted)]">
+                                    <span
+                                      className="h-1.5 w-1.5 rounded-full"
+                                      style={{ backgroundColor: cat.color }}
+                                    />
+                                    {cat.name}
+                                  </span>
+                                )}
+                                {item.bookedInMonth ? (
+                                  <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                                    <CheckCircle2 className="h-2.5 w-2.5" />
+                                    Gebucht
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                                    <Clock className="h-2.5 w-2.5" />
+                                    Fällig
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-[var(--text-muted)] tabular-nums">
+                                {item.latestOccurredAt
+                                  ? `Zuletzt: ${formatBerlinDateGroupLabel(getBerlinDateKey(item.latestOccurredAt))}`
+                                  : "Monatliche Rate"}
+                              </p>
+                            </div>
+                          </div>
+                          <p className="text-sm font-semibold tabular-nums text-sky-700 dark:text-sky-300 shrink-0">
+                            {displayAmount > 0
+                              ? formatCents(displayAmount, item.currency)
+                              : "—"}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
               )}
-            </>
+            </div>
           )}
         </>
       ) : null}
@@ -1014,7 +849,7 @@ function FragmentGroupRows({
                   accountId={item.accountId}
                   size="sm"
                 />
-                <span className="font-medium truncate max-w-36">
+                <span className="font-medium truncate max-w-44">
                   {item.merchant}
                 </span>
               </div>

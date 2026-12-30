@@ -15,7 +15,9 @@ export type CustomLogoId =
   | "kfw"
   | "hphv"
   | "stadt-kassel"
-  | "dartson";
+  | "dartson"
+  | "huk24"
+  | "wgv";
 
 export const CUSTOM_LOGO_PATHS: Record<
   CustomLogoId,
@@ -41,6 +43,8 @@ export const CUSTOM_LOGO_PATHS: Record<
   hphv: { src: "/logos/hphv.png", fit: "contain" },
   "stadt-kassel": { src: "/logos/stadt-kassel.png", fit: "contain" },
   dartson: { src: "/logos/dartson.png", fit: "cover" },
+  huk24: { src: "/logos/huk24.png", fit: "contain" },
+  wgv: { src: "/logos/wgv.png", fit: "cover" },
 };
 
 export interface MerchantBrandMatch {
@@ -131,7 +135,7 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "OpenAI", domain: "openai.com", patterns: ["openai", "chatgpt"] },
   { brand: "Claude", customIcon: "claude", patterns: ["anthropic", "claude.ai", "claude pro", "claude"], bgColor: "#ffffff" },
   { brand: "Cursor", customIcon: "cursor", patterns: ["cursor", "cursor.sh", "cursor.com", "anysphere", "grokbot"], bgColor: "#ffffff" },
-  { brand: "DartsOn", customIcon: "dartson", patterns: ["dartson", "darts on"], bgColor: "#ef4444" },
+  { brand: "DartsOn", customIcon: "dartson", patterns: ["dartson", "darts on", "dart app", "dart-app", "dartapp", "darts", "dart"], bgColor: "#ef4444" },
   { brand: "HPhV", customIcon: "hphv", patterns: ["hphv", "philologenverband", "mitgliedschaft hphv"], bgColor: "#ffffff" },
   { brand: "GoodNotes", domain: "goodnotes.com", patterns: ["goodnotes"] },
   { brand: "Classroomscreen", domain: "classroomscreen.com", patterns: ["classroomscreen"] },
@@ -277,7 +281,9 @@ const BRAND_RULES: BrandRule[] = [
   { brand: "DKB", domain: "dkb.de", patterns: ["dkb", "deutsche kreditbank"] },
   { brand: "Scalable Capital", domain: "scalable.capital", patterns: ["scalable capital"] },
   { brand: "Allianz", domain: "allianz.de", patterns: ["allianz"] },
-  { brand: "HUK-COBURG", domain: "huk.de", patterns: ["huk-coburg", "huk coburg", "huk24"] },
+  { brand: "HUK24", customIcon: "huk24", patterns: ["huk24", "huk 24", "haftpflicht", "hausrat"], bgColor: "#ffffff" },
+  { brand: "HUK-COBURG", domain: "huk.de", patterns: ["huk-coburg", "huk coburg"] },
+  { brand: "WGV", customIcon: "wgv", patterns: ["wgv", "kfz-haftpflicht", "kfz haftpflicht"], bgColor: "#008080" },
   { brand: "Debeka", domain: "debeka.de", patterns: ["debeka"] },
   { brand: "hepster", domain: "hepster.com", patterns: ["hepster", "moinsure", "fahrrad-schutzbrief", "fahrradschutzbrief"] },
   { brand: "ACE", domain: "ace.de", patterns: ["ace auto club", "ace"] },

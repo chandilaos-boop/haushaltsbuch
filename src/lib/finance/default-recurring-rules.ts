@@ -10,7 +10,11 @@ export interface DefaultMerchantRuleSeed {
   recurrenceIntervalUnit: RecurrenceUnit | null;
   /** Optional transaction type correction when applying rules to existing rows (e.g. KfW -> debt_repayment). */
   preferredType?: TransactionType;
+  /** Optional expected default amount in cents if no individual booking has been recorded yet. */
+  defaultAmountCents?: number;
 }
+
+export const DEFAULT_RULES_VERSION = 3;
 
 export const FIXED_COST_CATEGORY_IDS = [
   "cat_wohnen",
@@ -178,11 +182,11 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
   },
   {
     matchPattern: "hochschulsport",
-    normalizedMerchant: "Hochschulsport",
+    normalizedMerchant: "Hochschulsport Mitgliedschaft",
     categoryId: "cat_sport",
     isRecurring: true,
     recurrenceIntervalValue: 1,
-    recurrenceIntervalUnit: "months",
+    recurrenceIntervalUnit: "years",
   },
 
   // --- Fixkosten: Abos (monatlich) ---
@@ -288,7 +292,7 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
     categoryId: "cat_abos",
     isRecurring: true,
     recurrenceIntervalValue: 1,
-    recurrenceIntervalUnit: "months",
+    recurrenceIntervalUnit: "years",
   },
   {
     matchPattern: "youtube",
@@ -372,6 +376,30 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
     recurrenceIntervalValue: 1,
     recurrenceIntervalUnit: "years",
   },
+  {
+    matchPattern: "dartson",
+    normalizedMerchant: "DartsOn",
+    categoryId: "cat_abos",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "years",
+  },
+  {
+    matchPattern: "dart app",
+    normalizedMerchant: "DartsOn",
+    categoryId: "cat_abos",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "years",
+  },
+  {
+    matchPattern: "dart-app",
+    normalizedMerchant: "DartsOn",
+    categoryId: "cat_abos",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "years",
+  },
 
   // --- Beendete / Nicht-Fixkosten ---
   {
@@ -408,6 +436,7 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
     recurrenceIntervalValue: 1,
     recurrenceIntervalUnit: "months",
     preferredType: "debt_repayment",
+    defaultAmountCents: 33986,
   },
   {
     matchPattern: "studierendenwerk",
@@ -417,6 +446,7 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
     recurrenceIntervalValue: 1,
     recurrenceIntervalUnit: "months",
     preferredType: "debt_repayment",
+    defaultAmountCents: 14000,
   },
   {
     matchPattern: "sparplan",
