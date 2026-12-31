@@ -131,6 +131,7 @@ export function RecurringPanel({
   const [editingItem, setEditingItem] = useState<RecurringItemDTO | null>(null);
   const [editName, setEditName] = useState("");
   const [editCategoryId, setEditCategoryId] = useState("cat_abos");
+  const [editAccountId, setEditAccountId] = useState("");
   const [editIntervalValue, setEditIntervalValue] = useState("1");
   const [editIntervalUnit, setEditIntervalUnit] = useState<
     "days" | "weeks" | "months" | "years"
@@ -204,6 +205,9 @@ export function RecurringPanel({
     setEditingItem(item);
     setEditName(item.merchant);
     setEditCategoryId(item.categoryId ?? "cat_abos");
+    setEditAccountId(
+      item.accountId && item.accountId !== "acc_other" ? item.accountId : ""
+    );
     setEditIntervalValue(String(item.recurrenceIntervalValue || 1));
     setEditIntervalUnit(item.recurrenceIntervalUnit || "months");
     setEditActiveUntilMonth(item.activeUntilMonth ?? "");
@@ -250,6 +254,7 @@ export function RecurringPanel({
           matchPattern: editingItem.matchPattern,
           normalizedMerchant: editName.trim() || editingItem.merchant,
           categoryId: editCategoryId,
+          accountId: editAccountId || null,
           isRecurring: true,
           recurrenceIntervalValue: parsedInterval,
           recurrenceIntervalUnit: editIntervalUnit,
@@ -380,6 +385,10 @@ export function RecurringPanel({
       c.kind === "debt_repayment" ||
       c.kind === "investment" ||
       c.kind === "saving"
+  );
+
+  const selectableAccounts = (data?.accounts ?? []).filter(
+    (a) => a.id !== "acc_other" && a.id !== "acc_cash"
   );
 
   return (
@@ -646,6 +655,9 @@ export function RecurringPanel({
                       Posten
                     </th>
                     <th className="py-2.5 px-2 text-left font-medium whitespace-nowrap">
+                      Konto
+                    </th>
+                    <th className="py-2.5 px-2 text-left font-medium whitespace-nowrap">
                       Zyklus
                     </th>
                     {SHORT_MONTHS.map((mLabel, idx) => (
@@ -675,6 +687,8 @@ export function RecurringPanel({
                         key={group.categoryId}
                         group={group}
                         selectedMonthNum={data.selectedMonthNum}
+                        accountMap={accountMap}
+                        onEdit={openEditModal}
                       />
                     )
                   )}
@@ -682,6 +696,7 @@ export function RecurringPanel({
                     <td className="py-3 px-3 sticky left-0 bg-[var(--surface-muted)] z-10">
                       Fixkosten gesamt
                     </td>
+                    <td className="py-3 px-2" />
                     <td className="py-3 px-2 text-[var(--text-muted)] font-normal">
                       Monatssumme
                     </td>
@@ -710,6 +725,8 @@ export function RecurringPanel({
                         key={group.categoryId}
                         group={group}
                         selectedMonthNum={data.selectedMonthNum}
+                        accountMap={accountMap}
+                        onEdit={openEditModal}
                         isWealth
                       />
                     )
@@ -719,6 +736,7 @@ export function RecurringPanel({
                       <td className="py-3 px-3 sticky left-0 bg-[var(--surface)] z-10 text-sky-700 dark:text-sky-300">
                         Vermögensaufbau
                       </td>
+                      <td className="py-3 px-2" />
                       <td className="py-3 px-2 text-[var(--text-muted)] font-normal">
                         Sparrate
                       </td>
@@ -834,7 +852,16 @@ export function RecurringPanel({
                                 )}
                               </div>
                               <p className="text-xs text-[var(--text-muted)] truncate tabular-nums">
-                                {accName ? `${accName} · ` : ""}
+                                {accName && item.accountId !== "acc_other" ? (
+                                  <span className="font-medium text-[var(--text)]">
+                                    {accName}
+                                  </span>
+                                ) : (
+                                  <span className="font-medium text-amber-600 dark:text-amber-400">
+                                    Konto offen
+                                  </span>
+                                )}
+                                {" · "}
                                 {item.latestOccurredAt
                                   ? `Zuletzt: ${formatBerlinDateGroupLabel(getBerlinDateKey(item.latestOccurredAt))}`
                                   : "Noch keine Buchung erfasst"}
@@ -888,6 +915,9 @@ export function RecurringPanel({
                       const cat = item.categoryId
                         ? categoryMap.get(item.categoryId)
                         : undefined;
+                      const accName = item.accountId
+                        ? accountMap.get(item.accountId)
+                        : undefined;
                       const displayAmount = item.bookedInMonth
                         ? item.monthAmountCents
                         : item.latestAmountCents;
@@ -936,6 +966,16 @@ export function RecurringPanel({
                                 )}
                               </div>
                               <p className="text-xs text-[var(--text-muted)] tabular-nums">
+                                {accName && item.accountId !== "acc_other" ? (
+                                  <span className="font-medium text-[var(--text)]">
+                                    {accName}
+                                  </span>
+                                ) : (
+                                  <span className="font-medium text-amber-600 dark:text-amber-400">
+                                    Konto offen
+                                  </span>
+                                )}
+                                {" · "}
                                 {item.latestOccurredAt
                                   ? `Zuletzt: ${formatBerlinDateGroupLabel(getBerlinDateKey(item.latestOccurredAt))}`
                                   : "Monatliche Rate"}
@@ -986,20 +1026,38 @@ export function RecurringPanel({
                 />
               </label>
 
-              <label className="block space-y-1 text-xs">
-                <span className="text-[var(--text-muted)]">Kategorie</span>
-                <select
-                  value={editCategoryId}
-                  onChange={(e) => setEditCategoryId(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
-                >
-                  {selectableCategories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block space-y-1 text-xs">
+                  <span className="text-[var(--text-muted)]">Kategorie</span>
+                  <select
+                    value={editCategoryId}
+                    onChange={(e) => setEditCategoryId(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  >
+                    {selectableCategories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="block space-y-1 text-xs">
+                  <span className="text-[var(--text-muted)]">Abfluss-Konto</span>
+                  <select
+                    value={editAccountId}
+                    onChange={(e) => setEditAccountId(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  >
+                    <option value="">Konto offen</option>
+                    {selectableAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
 
               <div className="space-y-1 text-xs">
                 <span className="text-[var(--text-muted)]">Zyklus</span>
@@ -1187,17 +1245,21 @@ export function RecurringPanel({
 function FragmentGroupRows({
   group,
   selectedMonthNum,
+  accountMap,
+  onEdit,
   isWealth = false,
 }: {
   group: RecurringCategoryGroupDTO;
   selectedMonthNum: number;
+  accountMap: Map<string, string>;
+  onEdit: (item: RecurringItemDTO) => void;
   isWealth?: boolean;
 }) {
   return (
     <>
       <tr className="bg-[var(--surface-muted)]/35">
         <td
-          colSpan={16}
+          colSpan={17}
           className="py-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
         >
           <span className="inline-flex items-center gap-1.5">
@@ -1217,24 +1279,48 @@ function FragmentGroupRows({
           0
         );
         const monthlyAvg = Math.round(yearlyTotal / 12);
+        const accName =
+          item.accountId && item.accountId !== "acc_other"
+            ? accountMap.get(item.accountId)
+            : undefined;
         return (
           <tr
             key={item.key}
             className="hover:bg-[var(--surface-muted)]/40 transition"
           >
             <td className="py-2 px-3 sticky left-0 bg-[var(--surface)] z-10">
-              <div className="flex items-center gap-2 min-w-0">
-                <MerchantAvatar
-                  merchant={item.merchant}
-                  type={item.type}
-                  categoryId={item.categoryId}
-                  accountId={item.accountId}
-                  size="sm"
-                />
-                <span className="font-medium truncate max-w-44">
-                  {item.merchant}
-                </span>
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <MerchantAvatar
+                    merchant={item.merchant}
+                    type={item.type}
+                    categoryId={item.categoryId}
+                    accountId={item.accountId}
+                    size="sm"
+                  />
+                  <span className="font-medium truncate max-w-40">
+                    {item.merchant}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onEdit(item)}
+                  title={`${item.merchant} bearbeiten`}
+                  aria-label={`${item.merchant} bearbeiten`}
+                  className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-muted)] transition shrink-0"
+                >
+                  <Pencil className="h-3 w-3" />
+                </button>
               </div>
+            </td>
+            <td className="py-2 px-2 whitespace-nowrap">
+              {accName ? (
+                <span className="text-[var(--text)]">{accName}</span>
+              ) : (
+                <span className="text-amber-600 dark:text-amber-400 font-medium">
+                  Offen
+                </span>
+              )}
             </td>
             <td className="py-2 px-2 text-[var(--text-muted)] whitespace-nowrap">
               {formatRecurrenceLabel(

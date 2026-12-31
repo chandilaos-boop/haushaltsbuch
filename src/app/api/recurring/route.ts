@@ -194,7 +194,9 @@ export async function GET(request: Request) {
         key: bucketKey,
         merchant: displayName,
         categoryId: matchedRule?.categoryId ?? tx.categoryId ?? null,
-        accountId: tx.accountId ?? matchedRule?.accountId ?? null,
+        accountId:
+          matchedRule?.accountId ??
+          (tx.accountId && tx.accountId !== "acc_other" ? tx.accountId : null),
         type: tx.type,
         recurrenceIntervalValue: intervalValue,
         recurrenceIntervalUnit: intervalUnit,

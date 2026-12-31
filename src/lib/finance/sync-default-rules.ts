@@ -88,7 +88,7 @@ export async function syncDefaultMerchantRules(
             matchPattern: pat,
             normalizedMerchant: seed.normalizedMerchant,
             categoryId: seed.categoryId,
-            accountId: null,
+            accountId: seed.accountId ?? null,
             isRecurring: seed.isRecurring,
             recurrenceIntervalValue: seed.recurrenceIntervalValue,
             recurrenceIntervalUnit: seed.recurrenceIntervalUnit,
@@ -98,9 +98,11 @@ export async function syncDefaultMerchantRules(
         insertedRulesCount++;
       } else {
         const seedActiveUntil = seed.activeUntilMonth ?? null;
+        const seedAccountId = seed.accountId ?? null;
         const needsUpdate =
           existing.normalizedMerchant !== seed.normalizedMerchant ||
           existing.categoryId !== seed.categoryId ||
+          (seedAccountId !== null && existing.accountId !== seedAccountId) ||
           existing.isRecurring !== seed.isRecurring ||
           existing.recurrenceIntervalValue !== seed.recurrenceIntervalValue ||
           existing.recurrenceIntervalUnit !== seed.recurrenceIntervalUnit ||
@@ -112,6 +114,7 @@ export async function syncDefaultMerchantRules(
             .set({
               normalizedMerchant: seed.normalizedMerchant,
               categoryId: seed.categoryId,
+              ...(seedAccountId !== null ? { accountId: seedAccountId } : {}),
               isRecurring: seed.isRecurring,
               recurrenceIntervalValue: seed.recurrenceIntervalValue,
               recurrenceIntervalUnit: seed.recurrenceIntervalUnit,
@@ -367,6 +370,15 @@ export async function syncDefaultMerchantRules(
             tx.merchant !== matched.normalizedMerchant
           ) {
             updates.merchant = matched.normalizedMerchant;
+            changed = true;
+          }
+          // Replace placeholder "Sonstiges Konto" with the real bank/PayPal account from the rule
+          if (
+            matched.accountId &&
+            !overrides.has("accountId") &&
+            (!tx.accountId || tx.accountId === "acc_other")
+          ) {
+            updates.accountId = matched.accountId;
             changed = true;
           }
           const preferredType = preferredTypeByPattern.get(
