@@ -310,7 +310,9 @@ export async function syncDefaultMerchantRules(
         }
       } else if (
         merchantLower.includes("hochschulsport") &&
-        tx.amountCents >= 1000
+        tx.amountCents >= 1000 &&
+        tx.amountCents !== 5000 &&
+        !merchantLower.includes("mitgliedschaft")
       ) {
         // Course fees (e.g. 15,00 € dance course) are variable Sport expenses, not fixed membership
         if (
@@ -548,7 +550,7 @@ export async function syncDefaultMerchantRules(
       });
     }
 
-    // Ensure fit+fun historical transactions are marked recurring (restores accidental deactivation)
+    // Ensure fit+fun, Hochschulsport Mitgliedschaft (50 €), and DartsOn are properly set
     for (const tx of postCleanTxs) {
       if (
         tx.merchant.trim().toLowerCase() === "fit+fun" &&
@@ -561,6 +563,45 @@ export async function syncDefaultMerchantRules(
             recurrenceIntervalValue: 1,
             recurrenceIntervalUnit: "months",
             categoryId: "cat_vertraege",
+            updatedAt: new Date(),
+          })
+          .where(eq(transactions.id, tx.id));
+        updatedTransactionsCount++;
+      }
+      // Restore 50,00 € Hochschulsport Mitgliedschaft if previously misclassified as Kurs
+      if (
+        tx.merchant.trim().toLowerCase().includes("hochschulsport") &&
+        tx.amountCents === 5000 &&
+        (!tx.isRecurring ||
+          tx.merchant !== "Hochschulsport Mitgliedschaft" ||
+          tx.recurrenceIntervalUnit !== "years")
+      ) {
+        await db
+          .update(transactions)
+          .set({
+            merchant: "Hochschulsport Mitgliedschaft",
+            categoryId: "cat_sport",
+            isRecurring: true,
+            recurrenceIntervalValue: 1,
+            recurrenceIntervalUnit: "years",
+            updatedAt: new Date(),
+          })
+          .where(eq(transactions.id, tx.id));
+        updatedTransactionsCount++;
+      }
+      // Normalize Dartapp / Dart-App to DartsOn (yearly, Unterhaltung)
+      if (
+        /\b(dartapp|dart-app|dart app)\b/i.test(tx.merchant.trim()) &&
+        tx.merchant.trim() !== "DartsOn"
+      ) {
+        await db
+          .update(transactions)
+          .set({
+            merchant: "DartsOn",
+            categoryId: "cat_unterhaltung",
+            isRecurring: true,
+            recurrenceIntervalValue: 1,
+            recurrenceIntervalUnit: "years",
             updatedAt: new Date(),
           })
           .where(eq(transactions.id, tx.id));

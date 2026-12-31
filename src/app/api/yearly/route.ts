@@ -51,6 +51,8 @@ export async function GET(request: Request) {
   let totalRecurringExpenseCents = 0;
   let totalOneTimeExpenseCents = 0;
   let totalSavingNetCents = 0;
+  let totalInvestmentInCents = 0;
+  let totalInvestmentOutCents = 0;
   let totalInvestmentNetCents = 0;
   let totalDebtRepaymentCents = 0;
   let totalWealthBuildingCents = 0;
@@ -64,11 +66,29 @@ export async function GET(request: Request) {
       budgetCents: budgetMap.get(monthKey) ?? null,
     });
 
+    const monthRange = getBerlinMonthRange(monthKey);
+    let monthInvIn = 0;
+    let monthInvOut = 0;
+    for (const tx of yearTxs) {
+      if (
+        tx.status !== "confirmed" ||
+        tx.currency.toUpperCase() !== "EUR" ||
+        tx.occurredAt < monthRange.startUtc ||
+        tx.occurredAt >= monthRange.endUtc
+      ) {
+        continue;
+      }
+      if (tx.type === "investment") monthInvIn += tx.amountCents;
+      if (tx.type === "investment_withdrawal") monthInvOut += tx.amountCents;
+    }
+
     totalIncomeCents += summary.incomeCents;
     totalNetExpenseCents += summary.netExpenseCents;
     totalRecurringExpenseCents += summary.recurringExpenseCents;
     totalOneTimeExpenseCents += summary.oneTimeExpenseCents;
     totalSavingNetCents += summary.savingNetCents;
+    totalInvestmentInCents += monthInvIn;
+    totalInvestmentOutCents += monthInvOut;
     totalInvestmentNetCents += summary.investmentNetCents;
     totalDebtRepaymentCents += summary.debtRepaymentCents;
     totalWealthBuildingCents += summary.wealthBuildingCents;
@@ -81,6 +101,8 @@ export async function GET(request: Request) {
       oneTimeExpenseCents: summary.oneTimeExpenseCents,
       surplusCents: summary.surplusCents,
       savingNetCents: summary.savingNetCents,
+      investmentInCents: monthInvIn,
+      investmentOutCents: monthInvOut,
       investmentNetCents: summary.investmentNetCents,
       debtRepaymentCents: summary.debtRepaymentCents,
       wealthBuildingCents: summary.wealthBuildingCents,
@@ -104,6 +126,8 @@ export async function GET(request: Request) {
       oneTimeExpenseCents: totalOneTimeExpenseCents,
       surplusCents: totalSurplusCents,
       savingNetCents: totalSavingNetCents,
+      investmentInCents: totalInvestmentInCents,
+      investmentOutCents: totalInvestmentOutCents,
       investmentNetCents: totalInvestmentNetCents,
       debtRepaymentCents: totalDebtRepaymentCents,
       wealthBuildingCents: totalWealthBuildingCents,

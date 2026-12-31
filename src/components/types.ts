@@ -66,6 +66,8 @@ export interface YearlyMonthRow {
   oneTimeExpenseCents: number;
   surplusCents: number;
   savingNetCents: number;
+  investmentInCents?: number;
+  investmentOutCents?: number;
   investmentNetCents: number;
   debtRepaymentCents: number;
   wealthBuildingCents: number;
@@ -82,6 +84,8 @@ export interface YearlySummaryPayload {
     oneTimeExpenseCents: number;
     surplusCents: number;
     savingNetCents: number;
+    investmentInCents?: number;
+    investmentOutCents?: number;
     investmentNetCents: number;
     debtRepaymentCents: number;
     wealthBuildingCents: number;

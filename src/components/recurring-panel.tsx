@@ -399,6 +399,7 @@ export function RecurringPanel({
             <button
               type="button"
               onClick={() => setViewMode("month")}
+              title="Zwischen Monatsansicht und Jahresplan wechseln (Taste J oder ⌘J)"
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition capitalize ${
                 viewMode === "month"
                   ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950"
@@ -407,6 +408,9 @@ export function RecurringPanel({
             >
               <LayoutList className="h-3.5 w-3.5" />
               {monthLabel}
+              <kbd className="hidden sm:inline font-sans text-[10px] opacity-60">
+                J
+              </kbd>
             </button>
             <button
               type="button"
@@ -659,6 +663,9 @@ export function RecurringPanel({
                     <th className="py-2.5 px-3 text-right font-medium whitespace-nowrap">
                       Jahr
                     </th>
+                    <th className="py-2.5 px-3 text-right font-medium whitespace-nowrap">
+                      Ø / Mo.
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border)]">
@@ -693,6 +700,9 @@ export function RecurringPanel({
                     <td className="py-3 px-3 text-right whitespace-nowrap">
                       {formatCents(data.totals.fixedYearlyCents)}
                     </td>
+                    <td className="py-3 px-3 text-right whitespace-nowrap text-[var(--text-muted)]">
+                      {formatCents(Math.round(data.totals.fixedYearlyCents / 12))}
+                    </td>
                   </tr>
                   {data.wealthGroups.map((group) =>
                     group.items.length === 0 ? null : (
@@ -726,6 +736,9 @@ export function RecurringPanel({
                       ))}
                       <td className="py-3 px-3 text-right whitespace-nowrap text-sky-700 dark:text-sky-300">
                         {formatCents(data.totals.wealthYearlyCents)}
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap text-sky-700/80 dark:text-sky-300/80">
+                        {formatCents(Math.round(data.totals.wealthYearlyCents / 12))}
                       </td>
                     </tr>
                   )}
@@ -1184,7 +1197,7 @@ function FragmentGroupRows({
     <>
       <tr className="bg-[var(--surface-muted)]/35">
         <td
-          colSpan={15}
+          colSpan={16}
           className="py-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
         >
           <span className="inline-flex items-center gap-1.5">
@@ -1196,11 +1209,14 @@ function FragmentGroupRows({
           </span>
         </td>
       </tr>
-      {group.items.map((item) => {
+      {group.items
+        .filter((item) => item.occurrenceCount > 0 || item.latestAmountCents > 0)
+        .map((item) => {
         const yearlyTotal = item.monthSchedule.reduce(
           (sum, c) => sum + c.amountCents,
           0
         );
+        const monthlyAvg = Math.round(yearlyTotal / 12);
         return (
           <tr
             key={item.key}
@@ -1250,6 +1266,9 @@ function FragmentGroupRows({
             })}
             <td className="py-2 px-3 text-right font-medium whitespace-nowrap">
               {yearlyTotal > 0 ? compactEuro(yearlyTotal) : "—"}
+            </td>
+            <td className="py-2 px-3 text-right text-[var(--text-muted)] whitespace-nowrap">
+              {monthlyAvg > 0 ? compactEuro(monthlyAvg) : "—"}
             </td>
           </tr>
         );

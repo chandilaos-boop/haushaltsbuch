@@ -293,20 +293,109 @@ export function TransactionModal({
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2 min-w-0">
-              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-                Betrag
-              </label>
+          {/* 1. Betrag (mit Währungssymbol, autoFocus für schnelle Tab-Eingabe) */}
+          <div className="min-w-0">
+            <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+              Betrag
+            </label>
+            <div className="relative">
               <input
                 type="text"
                 inputMode="decimal"
                 required
-                placeholder="z. B. 24,90"
+                autoFocus
+                placeholder="z. B. 103,00"
                 value={amountInput}
                 onChange={(e) => setAmountInput(e.target.value)}
-                className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+                className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-3 pr-10 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
               />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-medium text-[var(--text-muted)]">
+                {currency === "EUR"
+                  ? "€"
+                  : currency === "USD"
+                    ? "$"
+                    : currency === "GBP"
+                      ? "£"
+                      : currency}
+              </span>
+            </div>
+          </div>
+
+          {/* 2. Händler */}
+          <div className="min-w-0">
+            <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+              Händler
+            </label>
+            <input
+              type="text"
+              required
+              placeholder="z. B. REWE, Bäcker, Land Hessen"
+              value={merchant}
+              onChange={(e) => setMerchant(e.target.value)}
+              className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-teal-600"
+            />
+          </div>
+
+          {/* 3. Beschreibung */}
+          <div className="min-w-0">
+            <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+              Beschreibung (optional)
+            </label>
+            <input
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="z. B. Wocheneinkauf, Geschenk, Details"
+              className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-teal-600"
+            />
+          </div>
+
+          {/* 4. Kategorie & 5. Datum */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="min-w-0">
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                Kategorie
+              </label>
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-teal-600"
+              >
+                <option value="">Unkategorisiert</option>
+                <CategorySelectOptions categories={categories} />
+              </select>
+            </div>
+            <div className="min-w-0">
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                Datum & Uhrzeit (Berlin)
+              </label>
+              <input
+                type="datetime-local"
+                required
+                value={occurredAt}
+                onChange={(e) => setOccurredAt(e.target.value)}
+                className="block w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-teal-600"
+              />
+            </div>
+          </div>
+
+          {/* 6. Konto, 7. Währung, 8. Status */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="min-w-0">
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                Konto
+              </label>
+              <select
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
+              >
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="min-w-0">
               <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
@@ -317,40 +406,11 @@ export function TransactionModal({
                 onChange={(e) => setCurrency(e.target.value)}
                 className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
               >
-                <option value="EUR">EUR</option>
-                <option value="USD">USD</option>
-                <option value="GBP">GBP</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="USD">USD ($)</option>
+                <option value="GBP">GBP (£)</option>
                 <option value="CHF">CHF</option>
               </select>
-            </div>
-          </div>
-
-          <div className="min-w-0">
-            <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-              Händler / Beschreibung
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="z. B. REWE, Bäcker, Gehalt"
-              value={merchant}
-              onChange={(e) => setMerchant(e.target.value)}
-              className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-teal-600"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="min-w-0">
-              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-                Datum & Uhrzeit (Berlin)
-              </label>
-              <input
-                type="datetime-local"
-                required
-                value={occurredAt}
-                onChange={(e) => setOccurredAt(e.target.value)}
-                className="block w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
-              />
             </div>
             <div className="min-w-0">
               <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
@@ -367,38 +427,6 @@ export function TransactionModal({
                 <option value="pending_card">Kartenreservierung</option>
                 <option value="needs_review">Prüfung offen</option>
                 <option value="ignored">Ignoriert</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="min-w-0">
-              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-                Kategorie
-              </label>
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
-              >
-                <option value="">Unkategorisiert</option>
-                <CategorySelectOptions categories={categories} />
-              </select>
-            </div>
-            <div className="min-w-0">
-              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-                Konto
-              </label>
-              <select
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-                className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
-              >
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
               </select>
             </div>
           </div>
@@ -514,19 +542,6 @@ export function TransactionModal({
                 künftig automatisch + rückwirkend anwenden)
               </span>
             </label>
-          </div>
-
-          <div className="min-w-0">
-            <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-              Notiz (optional)
-            </label>
-            <input
-              type="text"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Zusätzliche Hinweise"
-              className="w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
-            />
           </div>
 
           <ReceiptSection

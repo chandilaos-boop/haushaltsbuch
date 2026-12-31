@@ -228,7 +228,7 @@ export function YearlyPanel({
                       <th className="py-3 px-3 font-medium text-right hidden sm:table-cell">
                         davon Variabel
                       </th>
-                      <th className="py-3 px-3 font-medium text-right">
+                      <th className="py-3 px-3 font-bold text-right text-[var(--text)]">
                         Überschuss
                       </th>
                       <th className="py-3 px-3 font-medium text-right hidden md:table-cell">
@@ -262,7 +262,7 @@ export function YearlyPanel({
                           {formatCents(m.oneTimeExpenseCents)}
                         </td>
                         <td
-                          className={`py-2.5 px-3 text-right font-medium whitespace-nowrap ${
+                          className={`py-2.5 px-3 text-right font-bold whitespace-nowrap ${
                             m.surplusCents >= 0
                               ? "text-emerald-700 dark:text-emerald-400"
                               : "text-red-600 dark:text-red-400"
@@ -313,7 +313,7 @@ export function YearlyPanel({
                         {formatCents(avgVar)}
                       </td>
                       <td
-                        className={`py-3 px-3 text-right whitespace-nowrap ${
+                        className={`py-3 px-3 text-right font-bold whitespace-nowrap ${
                           avgSurplus >= 0
                             ? "text-emerald-700 dark:text-emerald-400"
                             : "text-red-600 dark:text-red-400"
@@ -347,6 +347,121 @@ export function YearlyPanel({
                 </table>
               );
             })()}
+          </div>
+
+          {/* Depot & Vermögensaufbau Detailtabelle */}
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-x-auto">
+            <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold">
+                  Depot & Vermögensaufbau {year}
+                </h3>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Einzahlungen ins Depot, Depot-Entnahmen, Sparen und
+                  Schuldentilgung je Monat.
+                </p>
+              </div>
+            </div>
+            <table className="w-full text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-[var(--border)] text-left text-[var(--text-muted)]">
+                  <th className="py-2.5 px-4 font-medium">Monat</th>
+                  <th className="py-2.5 px-3 font-medium text-right">
+                    Zu Depot (+)
+                  </th>
+                  <th className="py-2.5 px-3 font-medium text-right">
+                    Aus Depot (−)
+                  </th>
+                  <th className="py-2.5 px-3 font-medium text-right hidden sm:table-cell">
+                    Sparen
+                  </th>
+                  <th className="py-2.5 px-3 font-medium text-right">
+                    Schuldentilgung
+                  </th>
+                  <th className="py-2.5 px-4 font-semibold text-right text-[var(--text)]">
+                    Sparrate
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)] tabular-nums">
+                {data.months.map((m, idx) => (
+                  <tr
+                    key={m.month}
+                    onClick={() => onSelectMonth(m.month)}
+                    className="cursor-pointer hover:bg-[var(--surface-muted)]/60 transition"
+                  >
+                    <td className="py-2 px-4 font-medium whitespace-nowrap">
+                      {SHORT_MONTHS[idx]} {year}
+                    </td>
+                    <td className="py-2 px-3 text-right text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                      {(m.investmentInCents ?? 0) > 0
+                        ? formatCents(m.investmentInCents ?? 0)
+                        : "—"}
+                    </td>
+                    <td className="py-2 px-3 text-right text-red-600 dark:text-red-400 whitespace-nowrap">
+                      {(m.investmentOutCents ?? 0) > 0
+                        ? `−${formatCents(m.investmentOutCents ?? 0)}`
+                        : "—"}
+                    </td>
+                    <td className="py-2 px-3 text-right text-[var(--text-muted)] hidden sm:table-cell whitespace-nowrap">
+                      {m.savingNetCents !== 0
+                        ? formatCents(m.savingNetCents, "EUR", {
+                            showSign: true,
+                          })
+                        : "—"}
+                    </td>
+                    <td className="py-2 px-3 text-right text-sky-700 dark:text-sky-400 whitespace-nowrap">
+                      {m.debtRepaymentCents > 0
+                        ? formatCents(m.debtRepaymentCents)
+                        : "—"}
+                    </td>
+                    <td
+                      className={`py-2 px-4 text-right font-semibold whitespace-nowrap ${
+                        m.wealthBuildingCents >= 0
+                          ? "text-teal-700 dark:text-teal-400"
+                          : "text-red-600 dark:text-red-400"
+                      }`}
+                    >
+                      {formatCents(m.wealthBuildingCents, "EUR", {
+                        showSign: true,
+                      })}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t-2 border-[var(--border)] bg-[var(--surface-muted)]/60 font-semibold tabular-nums">
+                <tr>
+                  <td className="py-2.5 px-4 whitespace-nowrap">
+                    Gesamt {year}
+                  </td>
+                  <td className="py-2.5 px-3 text-right text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                    {formatCents(data.totals.investmentInCents ?? 0)}
+                  </td>
+                  <td className="py-2.5 px-3 text-right text-red-600 dark:text-red-400 whitespace-nowrap">
+                    {(data.totals.investmentOutCents ?? 0) > 0
+                      ? `−${formatCents(data.totals.investmentOutCents ?? 0)}`
+                      : "0,00 €"}
+                  </td>
+                  <td className="py-2.5 px-3 text-right text-[var(--text-muted)] hidden sm:table-cell whitespace-nowrap">
+                    {formatCents(data.totals.savingNetCents)}
+                  </td>
+                  <td className="py-2.5 px-3 text-right text-sky-700 dark:text-sky-400 whitespace-nowrap">
+                    {formatCents(data.totals.debtRepaymentCents)}
+                  </td>
+                  <td
+                    className={`py-2.5 px-4 text-right whitespace-nowrap ${
+                      data.totals.wealthBuildingCents >= 0
+                        ? "text-teal-700 dark:text-teal-400"
+                        : "text-red-600 dark:text-red-400"
+                    }`}
+                  >
+                    {formatCents(data.totals.wealthBuildingCents, "EUR", {
+                      showSign: true,
+                    })}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
           </div>
         </>
       ) : null}

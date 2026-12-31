@@ -16,7 +16,7 @@ export interface DefaultMerchantRuleSeed {
   activeUntilMonth?: string | null;
 }
 
-export const DEFAULT_RULES_VERSION = 9;
+export const DEFAULT_RULES_VERSION = 10;
 
 export const FIXED_COST_CATEGORY_IDS = [
   "cat_wohnen",
@@ -382,7 +382,15 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
   {
     matchPattern: "dartson",
     normalizedMerchant: "DartsOn",
-    categoryId: "cat_abos",
+    categoryId: "cat_unterhaltung",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "years",
+  },
+  {
+    matchPattern: "dartapp",
+    normalizedMerchant: "DartsOn",
+    categoryId: "cat_unterhaltung",
     isRecurring: true,
     recurrenceIntervalValue: 1,
     recurrenceIntervalUnit: "years",
@@ -390,7 +398,7 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
   {
     matchPattern: "dart app",
     normalizedMerchant: "DartsOn",
-    categoryId: "cat_abos",
+    categoryId: "cat_unterhaltung",
     isRecurring: true,
     recurrenceIntervalValue: 1,
     recurrenceIntervalUnit: "years",
@@ -398,7 +406,7 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
   {
     matchPattern: "dart-app",
     normalizedMerchant: "DartsOn",
-    categoryId: "cat_abos",
+    categoryId: "cat_unterhaltung",
     isRecurring: true,
     recurrenceIntervalValue: 1,
     recurrenceIntervalUnit: "years",
