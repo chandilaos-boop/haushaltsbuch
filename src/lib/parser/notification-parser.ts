@@ -83,7 +83,7 @@ const DEBT_REPAYMENT_RE =
   /\b(kfw|studienkredit|schuldentilgung|darlehensrückzahlung)\b/i;
 
 const INTERNAL_TRANSFER_RE =
-  /\b(umbuchung|übertrag|eigene[sn]?\s+konto|tagesgeld|verrechnungskonto|einzahlung\s+auf\s+trade\s+republic|auszahlung\s+von\s+trade\s+republic|paypal[-\s]?aufladung|guthaben\s+aufgeladen|space\s+verschoben)\b/i;
+  /\b(umbuchung|übertrag|eigene[sn]?\s+konto|tagesgeld|verrechnungskonto|einzahlung\s+auf\s+trade\s+republic|auszahlung\s+von\s+trade\s+republic|paypal[-\s]?aufladung|guthaben\s+aufgeladen|space\s+verschoben|jan[-\s]?hendrik\s+pfleging|pfleging,?\s+jan[-\s]?hendrik)\b/i;
 
 const PAYPAL_DEBIT_MENTION_RE = /\bpaypal\b/i;
 
@@ -234,6 +234,10 @@ export function suggestCategoryId(
 export function normalizeMerchantDisplayName(raw: string): string {
   // Payroll office of the state of Hesse
   if (/\bhessisches\s+competence\s+center\b/i.test(raw)) return "Land Hessen";
+  // Owner self-transfers
+  if (/\b(jan[-\s]?hendrik\s+pfleging|pfleging,?\s+jan[-\s]?hendrik)\b/i.test(raw)) {
+    return "Jan-Hendrik Pfleging";
+  }
   return raw
     .replace(/universitaet\s+kassel/gi, "Universität Kassel")
     .replace(/^PAYPAL\s*\*/i, "PayPal: ")

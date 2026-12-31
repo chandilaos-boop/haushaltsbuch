@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { AppDatabase } from "@/db/client";
-import { merchantRules, transactions } from "@/db/schema";
+import { merchantRules, rawNotifications, transactions } from "@/db/schema";
 import { seedDefaults } from "@/db/seed";
 import {
   DEFAULT_MERCHANT_RULES,
@@ -577,6 +577,53 @@ export async function syncDefaultMerchantRules(
           .set({ amountCents: 699, updatedAt: new Date() })
           .where(eq(transactions.id, tx.id));
         updatedTransactionsCount++;
+      }
+      // Own-name transfers (e.g. Trade Republic "Du hast 500,00 € von Jan-Hendrik Pfleging erhalten")
+      const txOverrides = new Set(tx.manualOverrideFields ?? []);
+      if (
+        /\b(jan[-\s]?hendrik\s+pfleging|pfleging,?\s+jan[-\s]?hendrik)\b/i.test(
+          tx.merchant
+        ) &&
+        tx.type !== "transfer" &&
+        !txOverrides.has("type")
+      ) {
+        await db
+          .update(transactions)
+          .set({
+            type: "transfer",
+            categoryId: "cat_transfer",
+            merchant: "Jan-Hendrik Pfleging",
+            updatedAt: new Date(),
+          })
+          .where(eq(transactions.id, tx.id));
+        updatedTransactionsCount++;
+      }
+    }
+
+    // Auto-clear open needs_review raw notifications that are owner self-transfers
+    const openReviews = await db
+      .select()
+      .from(rawNotifications)
+      .where(eq(rawNotifications.parserStatus, "needs_review"));
+    for (const raw of openReviews) {
+      if (
+        /\b(jan[-\s]?hendrik\s+pfleging|pfleging,?\s+jan[-\s]?hendrik)\b/i.test(
+          raw.rawText
+        )
+      ) {
+        await db
+          .update(rawNotifications)
+          .set({
+            parserStatus: "ignored",
+            parserReason:
+              "Eigenüberweisung (Jan-Hendrik Pfleging) automatisch bereinigt",
+          })
+          .where(
+            and(
+              eq(rawNotifications.id, raw.id),
+              eq(rawNotifications.parserStatus, "needs_review")
+            )
+          );
       }
     }
 

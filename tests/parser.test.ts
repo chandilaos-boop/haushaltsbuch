@@ -118,6 +118,35 @@ describe("Markdown-Reader & Provider-Parser", () => {
       status: "parsed",
       type: "transfer",
     });
+
+    // Self-transfers by owner name (N26 outgoing + Trade Republic incoming)
+    const pSelfOut = parseNotification({
+      sourceApp: "N26",
+      title: "N26",
+      rawText:
+        "- **31.12.2026, 09:16** (N26): N26 | Jan-Hendrik Pfleging hat deine Überweisung über 500 € erhalten",
+    });
+    expect(pSelfOut).toMatchObject({
+      status: "parsed",
+      type: "transfer",
+      amountCents: 50000,
+      merchant: "Jan-Hendrik Pfleging",
+      categoryId: "cat_transfer",
+    });
+
+    const pSelfIn = parseNotification({
+      sourceApp: "Trade Republic",
+      title: "Überweisung erhalten",
+      rawText:
+        "Du hast 500,00 € von Jan-Hendrik Pfleging erhalten",
+    });
+    expect(pSelfIn).toMatchObject({
+      status: "parsed",
+      type: "transfer",
+      amountCents: 50000,
+      merchant: "Jan-Hendrik Pfleging",
+      categoryId: "cat_transfer",
+    });
   });
 
   it("parst reale PayPal-Push-Meldung mit Titel 'Du hast erhalten 15,00 € EUR | von Julian Pfleging'", () => {
@@ -382,6 +411,57 @@ describe("Markdown-Reader & Provider-Parser", () => {
       amountCents: 200000,
       merchant: "Land Hessen",
       categoryId: "cat_gehalt",
+    });
+  });
+
+  it("unterscheidet Sparplan (Investition) eindeutig von Transfer, kategorisiert Zinsen/Saveback/Verkäufe und schreibt Universität Kassel mit Ä", () => {
+    const sample = [
+      "- **02.12.2026, 10:00** (Trade Republic): Sparplan ausgeführt – 250,00 € in Vanguard FTSE All-World investiert.",
+      "- **01.12.2026, 09:00** (Trade Republic): Einzahlung auf Trade Republic über 500,00 € erhalten.",
+      "- **01.12.2026, 12:00** (Trade Republic): Zinsen erhalten: 14,32 € Zinsgutschrift.",
+      "- **01.12.2026, 12:05** (Trade Republic): Saveback Bonus erhalten: 9,19 €.",
+      "- **10.12.2026, 15:00** (PayPal): Du hast erhalten 45,00 € EUR | Kleinanzeigen Verkauf Fahrradhelm",
+      "- **07.12.2026, 11:00** (N26): Lastschrift über 15,00 € an Universitaet Kassel bezahlt.",
+    ].join("\n");
+
+    const read = parseNotificationsMarkdown(sample);
+    expect(read.entries).toHaveLength(6);
+
+    expect(parseNotification(read.entries[0])).toMatchObject({
+      status: "parsed",
+      type: "investment",
+      categoryId: "cat_investitionen",
+      amountCents: 25000,
+    });
+    expect(parseNotification(read.entries[1])).toMatchObject({
+      status: "parsed",
+      type: "transfer",
+      categoryId: "cat_transfer",
+      amountCents: 50000,
+    });
+    expect(parseNotification(read.entries[2])).toMatchObject({
+      status: "parsed",
+      type: "income",
+      categoryId: "cat_kapitalertraege",
+      amountCents: 1432,
+    });
+    expect(parseNotification(read.entries[3])).toMatchObject({
+      status: "parsed",
+      type: "income",
+      categoryId: "cat_bonusprogramme",
+      amountCents: 919,
+    });
+    expect(parseNotification(read.entries[4])).toMatchObject({
+      status: "parsed",
+      type: "income",
+      categoryId: "cat_verkaeufe",
+      amountCents: 4500,
+    });
+    expect(parseNotification(read.entries[5])).toMatchObject({
+      status: "parsed",
+      type: "expense",
+      merchant: "Universität Kassel",
+      amountCents: 1500,
     });
   });
 });
