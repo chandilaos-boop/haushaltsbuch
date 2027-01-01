@@ -137,10 +137,12 @@ function NetWorthTrendChart({
 
   const xLabelStep = Math.max(1, Math.ceil(rows.length / 8));
   const stepX = rows.length > 1 ? plotW / (rows.length - 1) : plotW;
-  const displayRow = activeRow ?? rows[rows.length - 1];
+  const tooltipLeftPct =
+    activeIdx !== null ? (toX(activeIdx) / width) * 100 : 50;
+  const placeLeftOfPoint = tooltipLeftPct >= 50;
 
   return (
-    <div className="w-full space-y-3">
+    <div className="w-full space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
@@ -161,67 +163,71 @@ function NetWorthTrendChart({
         </span>
       </div>
 
-      {/* Fixed info strip above the chart – never covers lines or axes */}
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-x-5 gap-y-1.5 text-xs tabular-nums">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold capitalize">
-            {formatBerlinMonthLabel(displayRow.month)}
-          </span>
-          <span className="text-[11px] text-[var(--text-muted)]">
-            {formatDateDe(displayRow.recordedAt)}
-          </span>
-          {activeRow === null && (
-            <span className="text-[10px] rounded-md bg-[var(--surface-muted)] px-1.5 py-0.5 text-[var(--text-muted)]">
-              Aktuell
-            </span>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-          <span>
-            <span className="text-[var(--text-muted)]">Nettovermögen: </span>
-            <span className="font-semibold text-teal-700 dark:text-teal-300">
-              {formatCents(displayRow.netWorthCents)}
-            </span>
-            {displayRow.deltaNetWorthCents !== null && (
-              <span
-                className={`ml-1.5 text-[11px] ${
-                  displayRow.deltaNetWorthCents >= 0
-                    ? "text-emerald-700 dark:text-emerald-400"
-                    : "text-red-600 dark:text-red-400"
-                }`}
-              >
-                ({formatCents(displayRow.deltaNetWorthCents, "EUR", {
-                  showSign: true,
-                })}
-                {displayRow.deltaNetWorthPct !== null
-                  ? ` / ${displayRow.deltaNetWorthPct >= 0 ? "+" : ""}${displayRow.deltaNetWorthPct.toFixed(1).replace(".", ",")} %`
-                  : ""}
-                )
-              </span>
-            )}
-          </span>
-          <span>
-            <span className="text-[var(--text-muted)]">Vermögen: </span>
-            <span className="font-medium">
-              {formatCents(displayRow.totalAssetsCents)}
-            </span>
-          </span>
-          <span>
-            <span className="text-[var(--text-muted)]">Schulden: </span>
-            <span className="font-medium text-amber-700 dark:text-amber-300">
-              {formatCents(displayRow.totalDebtCents)}
-            </span>
-          </span>
-        </div>
-      </div>
-
       <div
-        className="relative w-full"
+        className="relative w-full max-w-[1040px] mx-auto"
         onMouseLeave={() => setHoveredIdx(null)}
       >
+        {activeRow && (
+          <div
+            className="pointer-events-none absolute top-2 z-20 w-56 rounded-xl border border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-sm p-3 shadow-lg text-xs tabular-nums transition-all duration-75"
+            style={{
+              left: `${tooltipLeftPct}%`,
+              transform: placeLeftOfPoint
+                ? "translateX(calc(-100% - 14px))"
+                : "translateX(14px)",
+            }}
+          >
+            <div className="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-[var(--border)]">
+              <span className="font-semibold capitalize">
+                {formatBerlinMonthLabel(activeRow.month)}
+              </span>
+              <span className="text-[10px] text-[var(--text-muted)]">
+                {formatDateDe(activeRow.recordedAt)}
+              </span>
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[var(--text-muted)]">Nettovermögen</span>
+                <span className="font-semibold text-teal-700 dark:text-teal-300">
+                  {formatCents(activeRow.netWorthCents)}
+                </span>
+              </div>
+              {activeRow.deltaNetWorthCents !== null && (
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-[var(--text-muted)]">Δ Vormonat</span>
+                  <span
+                    className={
+                      activeRow.deltaNetWorthCents >= 0
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-red-600 dark:text-red-400"
+                    }
+                  >
+                    {formatCents(activeRow.deltaNetWorthCents, "EUR", {
+                      showSign: true,
+                    })}
+                    {activeRow.deltaNetWorthPct !== null
+                      ? ` (${activeRow.deltaNetWorthPct >= 0 ? "+" : ""}${activeRow.deltaNetWorthPct.toFixed(1).replace(".", ",")} %)`
+                      : ""}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between text-[11px] pt-1 border-t border-[var(--border)]">
+                <span className="text-[var(--text-muted)]">Vermögen</span>
+                <span>{formatCents(activeRow.totalAssetsCents)}</span>
+              </div>
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-[var(--text-muted)]">Schulden</span>
+                <span className="text-amber-700 dark:text-amber-300">
+                  {formatCents(activeRow.totalDebtCents)}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="w-full h-60 sm:h-64 overflow-visible select-none"
+          className="block w-full h-auto overflow-visible select-none"
           role="img"
           aria-label="Entwicklung von Vermögen, Schulden und Nettovermögen"
         >
