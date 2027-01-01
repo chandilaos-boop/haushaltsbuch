@@ -117,11 +117,6 @@ export function MerchantAvatar({
   const isPaypalAccount = accountId === "acc_paypal";
   const showPaypalFallback =
     !isInternalTransfer && !showCustom && !showRemoteLogo && isPaypalAccount;
-  const showPaypalCornerBadge =
-    !isInternalTransfer &&
-    isPaypalAccount &&
-    (showCustom || showRemoteLogo) &&
-    brand?.customIcon !== "paypal";
 
   const hasBrandVisual =
     isInternalTransfer || showCustom || showRemoteLogo || showPaypalFallback;
@@ -189,19 +184,6 @@ export function MerchantAvatar({
           <FallbackIcon className={iconSize} strokeWidth={1.9} />
         )}
       </div>
-      {showPaypalCornerBadge && (
-        <span
-          title="Über PayPal bezahlt"
-          className="absolute -bottom-1 -right-1 h-4 w-4 rounded-full bg-white border border-[var(--border)] flex items-center justify-center overflow-hidden shadow-xs"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/logos/paypal.png"
-            alt="PayPal"
-            className="h-3 w-3 object-contain"
-          />
-        </span>
-      )}
     </div>
   );
 }
