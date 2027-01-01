@@ -121,6 +121,7 @@ export function HaushaltsbuchApp() {
   const [refreshing, setRefreshing] = useState(false);
   const [justRefreshed, setJustRefreshed] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [netWorthFocusTick, setNetWorthFocusTick] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -608,12 +609,15 @@ export function HaushaltsbuchApp() {
                 <Bell className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                 <span>
                   <strong>Vermögensbilanz ({formatBerlinMonthLabel(netWorthReminder.targetMonth)}):</strong>{" "}
-                  Monatsendstände für Depot, Immobiliensparkonto, KfW und Studierendenwerk eintragen.
+                  Monatsendstände für Depot, Immobiliensparkonto, Konten, Bargeld und Schulden eintragen.
                 </span>
               </span>
               <button
                 type="button"
-                onClick={() => setTab("net_worth")}
+                onClick={() => {
+                  setTab("net_worth");
+                  setNetWorthFocusTick((n) => n + 1);
+                }}
                 className="rounded-lg bg-amber-600 text-white px-3 py-1.5 font-medium hover:bg-amber-700 shrink-0"
               >
                 Jetzt eintragen
@@ -1252,6 +1256,7 @@ export function HaushaltsbuchApp() {
           {tab === "net_worth" && (
             <NetWorthPanel
               refreshTick={refreshTick}
+              focusFormTick={netWorthFocusTick}
               onChanged={() => void fetchAll()}
             />
           )}

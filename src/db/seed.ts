@@ -394,11 +394,18 @@ export async function seedDefaults(db: AppDatabase): Promise<void> {
     }
   }
 
-  // Seed historical net-worth snapshots only if table is still empty
+  // Seed historical net-worth snapshots if empty, or backfill per-account breakdown on previously seeded rows
   const existingNetWorth = await db
-    .select({ id: netWorthSnapshots.id })
-    .from(netWorthSnapshots)
-    .limit(1);
+    .select({
+      id: netWorthSnapshots.id,
+      month: netWorthSnapshots.month,
+      cashN26Cents: netWorthSnapshots.cashN26Cents,
+      cashComdirectCents: netWorthSnapshots.cashComdirectCents,
+      cashPhysicalCents: netWorthSnapshots.cashPhysicalCents,
+      cashTradeRepublicCents: netWorthSnapshots.cashTradeRepublicCents,
+      cashOtherCents: netWorthSnapshots.cashOtherCents,
+    })
+    .from(netWorthSnapshots);
 
   if (existingNetWorth.length === 0) {
     for (const snap of HISTORICAL_NET_WORTH_SNAPSHOTS) {
@@ -410,6 +417,11 @@ export async function seedDefaults(db: AppDatabase): Promise<void> {
           recordedAt: snap.recordedAt,
           depotCents: snap.depotCents,
           realEstateSavingsCents: snap.realEstateSavingsCents,
+          cashN26Cents: snap.cashN26Cents,
+          cashComdirectCents: snap.cashComdirectCents,
+          cashPaypalCents: snap.cashPaypalCents,
+          cashPhysicalCents: snap.cashPhysicalCents,
+          cashTradeRepublicCents: snap.cashTradeRepublicCents,
           cashOtherCents: snap.cashOtherCents,
           debtKfwCents: snap.debtKfwCents,
           debtStudierendenwerkCents: snap.debtStudierendenwerkCents,
@@ -418,6 +430,34 @@ export async function seedDefaults(db: AppDatabase): Promise<void> {
           note: snap.note,
         })
         .onConflictDoNothing();
+    }
+  } else {
+    const histByMonth = new Map(
+      HISTORICAL_NET_WORTH_SNAPSHOTS.map((s) => [s.month, s])
+    );
+    for (const row of existingNetWorth) {
+      const hist = histByMonth.get(row.month);
+      if (
+        hist &&
+        row.cashN26Cents === 0 &&
+        row.cashComdirectCents === 0 &&
+        row.cashPhysicalCents === 0 &&
+        row.cashTradeRepublicCents === 0 &&
+        row.cashOtherCents > 0
+      ) {
+        await db
+          .update(netWorthSnapshots)
+          .set({
+            realEstateSavingsCents: hist.realEstateSavingsCents,
+            cashN26Cents: hist.cashN26Cents,
+            cashComdirectCents: hist.cashComdirectCents,
+            cashPaypalCents: hist.cashPaypalCents,
+            cashPhysicalCents: hist.cashPhysicalCents,
+            cashTradeRepublicCents: hist.cashTradeRepublicCents,
+            cashOtherCents: 0,
+          })
+          .where(eq(netWorthSnapshots.id, row.id));
+      }
     }
   }
 }

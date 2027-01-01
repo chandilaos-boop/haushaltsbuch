@@ -222,6 +222,13 @@ export const netWorthSnapshots = pgTable(
     realEstateSavingsCents: integer("real_estate_savings_cents")
       .notNull()
       .default(0),
+    cashN26Cents: integer("cash_n26_cents").notNull().default(0),
+    cashComdirectCents: integer("cash_comdirect_cents").notNull().default(0),
+    cashPaypalCents: integer("cash_paypal_cents").notNull().default(0),
+    cashPhysicalCents: integer("cash_physical_cents").notNull().default(0),
+    cashTradeRepublicCents: integer("cash_trade_republic_cents")
+      .notNull()
+      .default(0),
     cashOtherCents: integer("cash_other_cents").notNull().default(0),
     debtKfwCents: integer("debt_kfw_cents").notNull().default(0),
     debtStudierendenwerkCents: integer("debt_studierendenwerk_cents")

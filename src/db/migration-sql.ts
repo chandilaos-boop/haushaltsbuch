@@ -160,4 +160,11 @@ CREATE TABLE IF NOT EXISTS "net_worth_snapshots" (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS "net_worth_snapshots_month_uidx" ON "net_worth_snapshots" ("month");
+
+-- Migration 0006: Einzelkontostände in Vermögensbilanz (N26, comdirect, PayPal, Bargeld, TR Cash)
+ALTER TABLE "net_worth_snapshots" ADD COLUMN IF NOT EXISTS "cash_n26_cents" integer DEFAULT 0 NOT NULL;
+ALTER TABLE "net_worth_snapshots" ADD COLUMN IF NOT EXISTS "cash_comdirect_cents" integer DEFAULT 0 NOT NULL;
+ALTER TABLE "net_worth_snapshots" ADD COLUMN IF NOT EXISTS "cash_paypal_cents" integer DEFAULT 0 NOT NULL;
+ALTER TABLE "net_worth_snapshots" ADD COLUMN IF NOT EXISTS "cash_physical_cents" integer DEFAULT 0 NOT NULL;
+ALTER TABLE "net_worth_snapshots" ADD COLUMN IF NOT EXISTS "cash_trade_republic_cents" integer DEFAULT 0 NOT NULL;
 `;

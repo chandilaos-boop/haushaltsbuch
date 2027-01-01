@@ -6,6 +6,11 @@ export interface NetWorthSnapshotInput {
   recordedAt: string; // YYYY-MM-DD
   depotCents: number;
   realEstateSavingsCents: number;
+  cashN26Cents: number;
+  cashComdirectCents: number;
+  cashPaypalCents: number;
+  cashPhysicalCents: number;
+  cashTradeRepublicCents: number;
   cashOtherCents: number;
   debtKfwCents: number;
   debtStudierendenwerkCents: number;
@@ -15,6 +20,7 @@ export interface NetWorthSnapshotInput {
 }
 
 export interface ComputedNetWorthRow extends NetWorthSnapshotInput {
+  liquidCashCents: number;
   totalAssetsCents: number;
   totalDebtCents: number;
   netWorthCents: number;
@@ -82,8 +88,15 @@ export function computeNetWorthSeries(
 
   for (let i = 0; i < sorted.length; i++) {
     const s = sorted[i];
+    const liquidCashCents =
+      s.cashN26Cents +
+      s.cashComdirectCents +
+      s.cashPaypalCents +
+      s.cashPhysicalCents +
+      s.cashTradeRepublicCents +
+      s.cashOtherCents;
     const totalAssetsCents =
-      s.depotCents + s.realEstateSavingsCents + s.cashOtherCents;
+      s.depotCents + s.realEstateSavingsCents + liquidCashCents;
     const totalDebtCents =
       s.debtKfwCents +
       s.debtStudierendenwerkCents +
@@ -103,6 +116,7 @@ export function computeNetWorthSeries(
 
     result.push({
       ...s,
+      liquidCashCents,
       totalAssetsCents,
       totalDebtCents,
       netWorthCents,

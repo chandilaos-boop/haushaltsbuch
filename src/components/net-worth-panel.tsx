@@ -217,7 +217,7 @@ function NetWorthTrendChart({ rows }: { rows: NetWorthSnapshotDTO[] }) {
                 className="fill-teal-600 dark:fill-teal-400"
               >
                 <title>
-                  {`${formatBerlinMonthLabel(r.month)} (${formatDateDe(r.recordedAt)})\nNettovermögen: ${formatCents(r.netWorthCents)}\nVermögen: ${formatCents(r.totalAssetsCents)} (Depot ${formatCents(r.depotCents)}, Immobiliensparkonto ${formatCents(r.realEstateSavingsCents)})\nSchulden: ${formatCents(r.totalDebtCents)} (KfW ${formatCents(r.debtKfwCents)}, Studierendenwerk ${formatCents(r.debtStudierendenwerkCents)})`}
+                  {`${formatBerlinMonthLabel(r.month)} (${formatDateDe(r.recordedAt)})\nNettovermögen: ${formatCents(r.netWorthCents)}\nDepot: ${formatCents(r.depotCents)} · Immo-Spar: ${formatCents(r.realEstateSavingsCents)}\nKonten & Bargeld: ${formatCents(r.liquidCashCents)} (N26 ${formatCents(r.cashN26Cents)}, comdirect ${formatCents(r.cashComdirectCents)}, PayPal ${formatCents(r.cashPaypalCents)}, Bargeld ${formatCents(r.cashPhysicalCents)}, TR Cash ${formatCents(r.cashTradeRepublicCents)})\nSchulden: ${formatCents(r.totalDebtCents)}`}
                 </title>
               </circle>
               {showLabel && (
@@ -242,9 +242,11 @@ function NetWorthTrendChart({ rows }: { rows: NetWorthSnapshotDTO[] }) {
 
 export function NetWorthPanel({
   refreshTick,
+  focusFormTick = 0,
   onChanged,
 }: {
   refreshTick: number;
+  focusFormTick?: number;
   onChanged: () => void;
 }) {
   const [data, setData] = useState<NetWorthPayload | null>(null);
@@ -252,12 +254,19 @@ export function NetWorthPanel({
   const [error, setError] = useState<string | null>(null);
 
   const formRef = useRef<HTMLFormElement | null>(null);
+  const depotInputRef = useRef<HTMLInputElement | null>(null);
+  const [formHighlighted, setFormHighlighted] = useState(false);
+
   const [formMonth, setFormMonth] = useState<string>(() =>
     getCurrentBerlinMonthKey()
   );
   const [depotInput, setDepotInput] = useState("");
   const [realEstateInput, setRealEstateInput] = useState("");
-  const [cashOtherInput, setCashOtherInput] = useState("");
+  const [cashTrInput, setCashTrInput] = useState("");
+  const [cashN26Input, setCashN26Input] = useState("");
+  const [cashComdirectInput, setCashComdirectInput] = useState("");
+  const [cashPaypalInput, setCashPaypalInput] = useState("");
+  const [cashPhysicalInput, setCashPhysicalInput] = useState("");
   const [kfwInput, setKfwInput] = useState("");
   const [studierendenwerkInput, setStudierendenwerkInput] = useState("");
   const [bafoegInput, setBafoegInput] = useState("");
@@ -272,6 +281,52 @@ export function NetWorthPanel({
     null
   );
   const [initializedMonth, setInitializedMonth] = useState(false);
+
+  const populateFieldsFromSnapshot = useCallback(
+    (existing: NetWorthSnapshotDTO | undefined) => {
+      if (existing) {
+        setDepotInput(centsToInput(existing.depotCents));
+        setRealEstateInput(centsToInput(existing.realEstateSavingsCents));
+        setCashTrInput(centsToInput(existing.cashTradeRepublicCents));
+        setCashN26Input(centsToInput(existing.cashN26Cents));
+        setCashComdirectInput(centsToInput(existing.cashComdirectCents));
+        setCashPaypalInput(centsToInput(existing.cashPaypalCents));
+        setCashPhysicalInput(centsToInput(existing.cashPhysicalCents));
+        setKfwInput(centsToInput(existing.debtKfwCents));
+        setStudierendenwerkInput(
+          centsToInput(existing.debtStudierendenwerkCents)
+        );
+        setBafoegInput(
+          existing.debtBafoegCents > 0
+            ? centsToInput(existing.debtBafoegCents)
+            : ""
+        );
+        setDebtOtherInput(
+          existing.debtOtherCents > 0
+            ? centsToInput(existing.debtOtherCents)
+            : ""
+        );
+        setNoteInput(existing.note);
+        if (existing.debtBafoegCents > 0 || existing.debtOtherCents > 0) {
+          setShowOptionalFields(true);
+        }
+      } else {
+        setDepotInput("");
+        setRealEstateInput("");
+        setCashTrInput("");
+        setCashN26Input("");
+        setCashComdirectInput("");
+        setCashPaypalInput("");
+        setCashPhysicalInput("");
+        setKfwInput("");
+        setStudierendenwerkInput("");
+        setBafoegInput("");
+        setDebtOtherInput("");
+        setNoteInput("");
+      }
+    },
+    []
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -290,31 +345,9 @@ export function NetWorthPanel({
           ? payload.reminder.targetMonth
           : getCurrentBerlinMonthKey();
         setFormMonth(target);
-        const existing = payload.snapshots.find((s) => s.month === target);
-        if (existing) {
-          setDepotInput(centsToInput(existing.depotCents));
-          setRealEstateInput(centsToInput(existing.realEstateSavingsCents));
-          setCashOtherInput(
-            existing.cashOtherCents > 0
-              ? centsToInput(existing.cashOtherCents)
-              : ""
-          );
-          setKfwInput(centsToInput(existing.debtKfwCents));
-          setStudierendenwerkInput(
-            centsToInput(existing.debtStudierendenwerkCents)
-          );
-          setBafoegInput(
-            existing.debtBafoegCents > 0
-              ? centsToInput(existing.debtBafoegCents)
-              : ""
-          );
-          setDebtOtherInput(
-            existing.debtOtherCents > 0
-              ? centsToInput(existing.debtOtherCents)
-              : ""
-          );
-          setNoteInput(existing.note);
-        }
+        populateFieldsFromSnapshot(
+          payload.snapshots.find((s) => s.month === target)
+        );
         setInitializedMonth(true);
       }
     } catch {
@@ -322,11 +355,25 @@ export function NetWorthPanel({
     } finally {
       setLoading(false);
     }
-  }, [initializedMonth]);
+  }, [initializedMonth, populateFieldsFromSnapshot]);
 
   useEffect(() => {
     void load();
   }, [load, refreshTick]);
+
+  useEffect(() => {
+    if (focusFormTick <= 0) return;
+    setFormHighlighted(true);
+    const t1 = window.setTimeout(() => setFormHighlighted(false), 1800);
+    const t2 = window.setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      depotInputRef.current?.focus({ preventScroll: true });
+    }, 150);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [focusFormTick]);
 
   const snapshots = data?.snapshots ?? [];
   const latest = snapshots.length > 0 ? snapshots[snapshots.length - 1] : null;
@@ -335,46 +382,21 @@ export function NetWorthPanel({
     [snapshots]
   );
 
-  function loadSnapshotIntoForm(targetMonth: string) {
+  function jumpToEntryForm(targetMonth: string) {
     setFormMonth(targetMonth);
     setFormMsg(null);
     setFormErr(null);
-    const existing = snapshots.find((s) => s.month === targetMonth);
-    if (existing) {
-      setDepotInput(centsToInput(existing.depotCents));
-      setRealEstateInput(centsToInput(existing.realEstateSavingsCents));
-      setCashOtherInput(
-        existing.cashOtherCents > 0 ? centsToInput(existing.cashOtherCents) : ""
-      );
-      setKfwInput(centsToInput(existing.debtKfwCents));
-      setStudierendenwerkInput(centsToInput(existing.debtStudierendenwerkCents));
-      setBafoegInput(
-        existing.debtBafoegCents > 0
-          ? centsToInput(existing.debtBafoegCents)
-          : ""
-      );
-      setDebtOtherInput(
-        existing.debtOtherCents > 0 ? centsToInput(existing.debtOtherCents) : ""
-      );
-      setNoteInput(existing.note);
-      if (
-        existing.cashOtherCents > 0 ||
-        existing.debtBafoegCents > 0 ||
-        existing.debtOtherCents > 0
-      ) {
-        setShowOptionalFields(true);
-      }
-    } else {
-      setDepotInput("");
-      setRealEstateInput("");
-      setCashOtherInput("");
-      setKfwInput("");
-      setStudierendenwerkInput("");
-      setBafoegInput("");
-      setDebtOtherInput("");
-      setNoteInput("");
-    }
-    formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    populateFieldsFromSnapshot(snapshots.find((s) => s.month === targetMonth));
+
+    setFormHighlighted(true);
+    window.setTimeout(() => setFormHighlighted(false), 1800);
+
+    requestAnimationFrame(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.setTimeout(() => {
+        depotInputRef.current?.focus({ preventScroll: true });
+      }, 250);
+    });
   }
 
   function handleMonthChange(nextMonth: string) {
@@ -382,24 +404,38 @@ export function NetWorthPanel({
       setFormMonth(nextMonth);
       return;
     }
-    loadSnapshotIntoForm(nextMonth);
+    setFormMonth(nextMonth);
+    setFormMsg(null);
+    setFormErr(null);
+    populateFieldsFromSnapshot(snapshots.find((s) => s.month === nextMonth));
   }
 
   const livePreview = useMemo(() => {
     const depot = parseOptionalEuroToCents(depotInput) ?? 0;
     const realEstate = parseOptionalEuroToCents(realEstateInput) ?? 0;
-    const cashOther = parseOptionalEuroToCents(cashOtherInput) ?? 0;
+    const cashTr = parseOptionalEuroToCents(cashTrInput) ?? 0;
+    const cashN26 = parseOptionalEuroToCents(cashN26Input) ?? 0;
+    const cashComdirect = parseOptionalEuroToCents(cashComdirectInput) ?? 0;
+    const cashPaypal = parseOptionalEuroToCents(cashPaypalInput) ?? 0;
+    const cashPhysical = parseOptionalEuroToCents(cashPhysicalInput) ?? 0;
     const kfw = parseOptionalEuroToCents(kfwInput) ?? 0;
     const stud = parseOptionalEuroToCents(studierendenwerkInput) ?? 0;
     const bafoeg = parseOptionalEuroToCents(bafoegInput) ?? 0;
     const otherDebt = parseOptionalEuroToCents(debtOtherInput) ?? 0;
-    const assets = depot + realEstate + cashOther;
+
+    const liquid =
+      cashTr + cashN26 + cashComdirect + cashPaypal + cashPhysical;
+    const assets = depot + realEstate + liquid;
     const debt = kfw + stud + bafoeg + otherDebt;
-    return { assets, debt, netWorth: assets - debt };
+    return { assets, liquid, debt, netWorth: assets - debt };
   }, [
     depotInput,
     realEstateInput,
-    cashOtherInput,
+    cashTrInput,
+    cashN26Input,
+    cashComdirectInput,
+    cashPaypalInput,
+    cashPhysicalInput,
     kfwInput,
     studierendenwerkInput,
     bafoegInput,
@@ -418,7 +454,11 @@ export function NetWorthPanel({
 
     const depotCents = parseOptionalEuroToCents(depotInput);
     const realEstateSavingsCents = parseOptionalEuroToCents(realEstateInput);
-    const cashOtherCents = parseOptionalEuroToCents(cashOtherInput);
+    const cashTradeRepublicCents = parseOptionalEuroToCents(cashTrInput);
+    const cashN26Cents = parseOptionalEuroToCents(cashN26Input);
+    const cashComdirectCents = parseOptionalEuroToCents(cashComdirectInput);
+    const cashPaypalCents = parseOptionalEuroToCents(cashPaypalInput);
+    const cashPhysicalCents = parseOptionalEuroToCents(cashPhysicalInput);
     const debtKfwCents = parseOptionalEuroToCents(kfwInput);
     const debtStudierendenwerkCents = parseOptionalEuroToCents(
       studierendenwerkInput
@@ -429,7 +469,11 @@ export function NetWorthPanel({
     if (
       depotCents === null ||
       realEstateSavingsCents === null ||
-      cashOtherCents === null ||
+      cashTradeRepublicCents === null ||
+      cashN26Cents === null ||
+      cashComdirectCents === null ||
+      cashPaypalCents === null ||
+      cashPhysicalCents === null ||
       debtKfwCents === null ||
       debtStudierendenwerkCents === null ||
       debtBafoegCents === null ||
@@ -449,7 +493,12 @@ export function NetWorthPanel({
           recordedAt: getMonthEndDateString(formMonth),
           depotCents,
           realEstateSavingsCents,
-          cashOtherCents,
+          cashTradeRepublicCents,
+          cashN26Cents,
+          cashComdirectCents,
+          cashPaypalCents,
+          cashPhysicalCents,
+          cashOtherCents: 0,
           debtKfwCents,
           debtStudierendenwerkCents,
           debtBafoegCents,
@@ -509,8 +558,8 @@ export function NetWorthPanel({
         <div>
           <h2 className="text-lg font-semibold">Vermögensbilanz</h2>
           <p className="text-sm text-[var(--text-muted)]">
-            Monatsendstände für Depot, Immobiliensparkonto und Schulden (KfW
-            Bank & Studierendenwerk).
+            Laufende Monatsendstände für Depot, Immobiliensparkonto, Konten
+            (N26, comdirect, PayPal, Trade Republic), Bargeld und Schulden.
           </p>
         </div>
         <button
@@ -538,15 +587,15 @@ export function NetWorthPanel({
                 noch nicht eingetragen
               </p>
               <p className="text-xs opacity-85 mt-0.5">
-                Bitte aktuelle Stände für Depot, Immobiliensparkonto, KfW Bank
-                und Studierendenwerk eintragen.
+                Bitte Stände für Depot, Immobiliensparkonto, Konten, Bargeld
+                sowie KfW & Studierendenwerk eintragen.
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => loadSnapshotIntoForm(reminder.targetMonth)}
-            className="rounded-xl bg-amber-600 text-white px-3.5 py-2 text-xs font-medium hover:bg-amber-700 shrink-0"
+            onClick={() => jumpToEntryForm(reminder.targetMonth)}
+            className="rounded-xl bg-amber-600 text-white px-3.5 py-2 text-xs font-medium hover:bg-amber-700 shrink-0 cursor-pointer"
           >
             Jetzt für {formatShortMonth(reminder.targetMonth)} eintragen
           </button>
@@ -595,7 +644,7 @@ export function NetWorthPanel({
 
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
             <p className="text-xs font-medium text-[var(--text-muted)]">
-              Depot
+              Depot (Trade Republic)
             </p>
             <p className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums mt-2">
               {formatCents(latest.depotCents)}
@@ -616,15 +665,16 @@ export function NetWorthPanel({
 
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
             <p className="text-xs font-medium text-[var(--text-muted)]">
-              Immobiliensparkonto
+              Immo-Spar, Konten & Bargeld
             </p>
             <p className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums mt-2">
-              {formatCents(latest.realEstateSavingsCents)}
+              {formatCents(
+                latest.realEstateSavingsCents + latest.liquidCashCents
+              )}
             </p>
             <p className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
-              {latest.cashOtherCents > 0
-                ? `+ Giro & Tagesgeld: ${formatCents(latest.cashOtherCents)}`
-                : `Vermögen gesamt: ${formatCents(latest.totalAssetsCents)}`}
+              Immo-Spar: {formatCents(latest.realEstateSavingsCents)} · Konten &
+              Bar: {formatCents(latest.liquidCashCents)}
             </p>
           </div>
 
@@ -663,15 +713,20 @@ export function NetWorthPanel({
       {/* Month-end Manual Entry Form */}
       <form
         ref={formRef}
+        id="net-worth-entry-form"
         onSubmit={handleSave}
-        className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4"
+        className={`scroll-mt-24 rounded-2xl border bg-[var(--surface)] p-5 space-y-5 transition-all ${
+          formHighlighted
+            ? "border-teal-500 ring-2 ring-teal-500/40"
+            : "border-[var(--border)]"
+        }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold">
               {editingExisting
                 ? `Monatsstand bearbeiten (${formatBerlinMonthLabel(formMonth)})`
-                : `Monatsendstand eintragen`}
+                : `Monatsendstand eintragen (${formatBerlinMonthLabel(formMonth)})`}
             </h3>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">
               Stichtag: {formatDateDe(getMonthEndDateString(formMonth))} ·
@@ -689,78 +744,186 @@ export function NetWorthPanel({
           </div>
         </div>
 
-        {/* Core 4 Fields */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-              Depot (€)
-            </label>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder={
-                latest ? centsToInput(latest.depotCents) : "z. B. 96.290,00"
-              }
-              value={depotInput}
-              onChange={(e) => setDepotInput(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
-            />
-          </div>
+        {/* Section 1: Anlagen & Sparen */}
+        <div className="space-y-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Anlagen & Sparen
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                Depot (Trade Republic) (€)
+              </label>
+              <input
+                ref={depotInputRef}
+                type="text"
+                inputMode="decimal"
+                placeholder={
+                  latest ? centsToInput(latest.depotCents) : "z. B. 96.290,00"
+                }
+                value={depotInput}
+                onChange={(e) => setDepotInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+              />
+            </div>
 
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-              Immobiliensparkonto (€)
-            </label>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder={
-                latest
-                  ? centsToInput(latest.realEstateSavingsCents)
-                  : "z. B. 5.000,00"
-              }
-              value={realEstateInput}
-              onChange={(e) => setRealEstateInput(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
-            />
-          </div>
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                Immobiliensparkonto (Scalable Capital) (€)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder={
+                  latest
+                    ? centsToInput(latest.realEstateSavingsCents)
+                    : "z. B. 105,02"
+                }
+                value={realEstateInput}
+                onChange={(e) => setRealEstateInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+              />
+            </div>
 
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-              KfW Bank Schulden (€)
-            </label>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder={
-                latest ? centsToInput(latest.debtKfwCents) : "z. B. 44.245,55"
-              }
-              value={kfwInput}
-              onChange={(e) => setKfwInput(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-              Studierendenwerk Schulden (€)
-            </label>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder={
-                latest
-                  ? centsToInput(latest.debtStudierendenwerkCents)
-                  : "z. B. 2.340,00"
-              }
-              value={studierendenwerkInput}
-              onChange={(e) => setStudierendenwerkInput(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
-            />
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                Tagesgeld / Cash (Trade Republic) (€)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder={
+                  latest
+                    ? centsToInput(latest.cashTradeRepublicCents)
+                    : "z. B. 12,46"
+                }
+                value={cashTrInput}
+                onChange={(e) => setCashTrInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+              />
+            </div>
           </div>
         </div>
 
-        {/* Optional Additional Accounts / Legacy Debts */}
+        {/* Section 2: Konten & Bargeld */}
+        <div className="space-y-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Konten & Bargeld
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                N26 (€)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder={
+                  latest ? centsToInput(latest.cashN26Cents) : "z. B. 3.681,86"
+                }
+                value={cashN26Input}
+                onChange={(e) => setCashN26Input(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                comdirect (€)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder={
+                  latest
+                    ? centsToInput(latest.cashComdirectCents)
+                    : "z. B. 309,28"
+                }
+                value={cashComdirectInput}
+                onChange={(e) => setCashComdirectInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                PayPal (€)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder={
+                  latest ? centsToInput(latest.cashPaypalCents) : "0,00"
+                }
+                value={cashPaypalInput}
+                onChange={(e) => setCashPaypalInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                Bargeld (€)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder={
+                  latest
+                    ? centsToInput(latest.cashPhysicalCents)
+                    : "z. B. 385,00"
+                }
+                value={cashPhysicalInput}
+                onChange={(e) => setCashPhysicalInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Section 3: Schulden */}
+        <div className="space-y-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Schulden
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                KfW Bank Schulden (€)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder={
+                  latest ? centsToInput(latest.debtKfwCents) : "z. B. 44.245,55"
+                }
+                value={kfwInput}
+                onChange={(e) => setKfwInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                Studierendenwerk Schulden (€)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder={
+                  latest
+                    ? centsToInput(latest.debtStudierendenwerkCents)
+                    : "z. B. 2.340,00"
+                }
+                value={studierendenwerkInput}
+                onChange={(e) => setStudierendenwerkInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Optional Legacy Debts & Note */}
         <div>
           <button
             type="button"
@@ -772,24 +935,11 @@ export function NetWorthPanel({
             ) : (
               <ChevronDown className="h-3.5 w-3.5" />
             )}
-            Weitere Konten, Altschulden & Notiz (optional)
+            Altschulden & Notiz (optional)
           </button>
 
           {showOptionalFields && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-                  Girokonto & Tagesgeld (€)
-                </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="0,00"
-                  value={cashOtherInput}
-                  onChange={(e) => setCashOtherInput(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none"
-                />
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
               <div>
                 <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
                   BAföG-Schulden (€)
@@ -833,7 +983,7 @@ export function NetWorthPanel({
         </div>
 
         {/* Live Calculation Bar + Submit */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--border)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--border)]">
           <div className="flex flex-wrap items-center gap-4 text-xs tabular-nums">
             <span>
               <span className="text-[var(--text-muted)]">Vermögen: </span>
@@ -891,25 +1041,31 @@ export function NetWorthPanel({
           <table className="w-full text-xs tabular-nums">
             <thead>
               <tr className="border-b border-[var(--border)] bg-[var(--surface-muted)]/60 text-[var(--text-muted)]">
-                <th className="py-2.5 px-4 text-left font-medium">Monat</th>
-                <th className="py-2.5 px-3 text-right font-medium">Depot</th>
-                <th className="py-2.5 px-3 text-right font-medium">
+                <th className="py-2.5 px-3 text-left font-medium">Monat</th>
+                <th className="py-2.5 px-2.5 text-right font-medium">Depot</th>
+                <th className="py-2.5 px-2.5 text-right font-medium">
                   Immo-Spar
                 </th>
-                <th className="py-2.5 px-3 text-right font-medium">
-                  Giro/Tagesg.
+                <th className="py-2.5 px-2.5 text-right font-medium">N26</th>
+                <th className="py-2.5 px-2.5 text-right font-medium">
+                  comdirect
                 </th>
-                <th className="py-2.5 px-3 text-right font-medium">KfW</th>
-                <th className="py-2.5 px-3 text-right font-medium">
-                  Stud.-Werk
+                <th className="py-2.5 px-2.5 text-right font-medium">PayPal</th>
+                <th className="py-2.5 px-2.5 text-right font-medium">
+                  Bargeld
                 </th>
-                <th className="py-2.5 px-3 text-right font-medium">
-                  Schulden ges.
+                <th className="py-2.5 px-2.5 text-right font-medium">
+                  TR Cash
                 </th>
-                <th className="py-2.5 px-3 text-right font-medium">
+                <th className="py-2.5 px-2.5 text-right font-medium">
+                  Schulden
+                </th>
+                <th className="py-2.5 px-2.5 text-right font-medium">
                   Nettovermögen
                 </th>
-                <th className="py-2.5 px-3 text-right font-medium">Δ Vorm.</th>
+                <th className="py-2.5 px-2.5 text-right font-medium">
+                  Δ Vorm.
+                </th>
                 <th className="py-2.5 px-3 text-right font-medium">Aktion</th>
               </tr>
             </thead>
@@ -919,35 +1075,44 @@ export function NetWorthPanel({
                   key={row.month}
                   className="hover:bg-[var(--surface-muted)]/40 transition-colors"
                 >
-                  <td className="py-2.5 px-4 font-medium whitespace-nowrap">
+                  <td className="py-2.5 px-3 font-medium whitespace-nowrap">
                     <div>{formatShortMonth(row.month)}</div>
                     <div className="text-[10px] text-[var(--text-muted)] font-normal">
                       {formatDateDe(row.recordedAt)}
                     </div>
                   </td>
-                  <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                     {formatCents(row.depotCents)}
                   </td>
-                  <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                     {formatCents(row.realEstateSavingsCents)}
                   </td>
-                  <td className="py-2.5 px-3 text-right whitespace-nowrap text-[var(--text-muted)]">
-                    {formatCents(row.cashOtherCents)}
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                    {formatCents(row.cashN26Cents)}
                   </td>
-                  <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                    {formatCents(row.debtKfwCents)}
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                    {formatCents(row.cashComdirectCents)}
                   </td>
-                  <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                    {formatCents(row.debtStudierendenwerkCents)}
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                    {formatCents(row.cashPaypalCents)}
                   </td>
-                  <td className="py-2.5 px-3 text-right whitespace-nowrap text-amber-700 dark:text-amber-300 font-medium">
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                    {formatCents(row.cashPhysicalCents)}
+                  </td>
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                    {formatCents(row.cashTradeRepublicCents)}
+                  </td>
+                  <td
+                    className="py-2.5 px-2.5 text-right whitespace-nowrap text-amber-700 dark:text-amber-300 font-medium"
+                    title={`KfW: ${formatCents(row.debtKfwCents)} · Studierendenwerk: ${formatCents(row.debtStudierendenwerkCents)}${row.debtBafoegCents > 0 ? ` · BAföG: ${formatCents(row.debtBafoegCents)}` : ""}${row.debtOtherCents > 0 ? ` · Sonstige: ${formatCents(row.debtOtherCents)}` : ""}`}
+                  >
                     {formatCents(row.totalDebtCents)}
                   </td>
-                  <td className="py-2.5 px-3 text-right whitespace-nowrap font-semibold text-teal-700 dark:text-teal-300">
+                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap font-semibold text-teal-700 dark:text-teal-300">
                     {formatCents(row.netWorthCents)}
                   </td>
                   <td
-                    className={`py-2.5 px-3 text-right whitespace-nowrap ${
+                    className={`py-2.5 px-2.5 text-right whitespace-nowrap ${
                       row.deltaNetWorthCents === null
                         ? "text-[var(--text-muted)]"
                         : row.deltaNetWorthCents >= 0
@@ -965,7 +1130,7 @@ export function NetWorthPanel({
                     <div className="inline-flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => loadSnapshotIntoForm(row.month)}
+                        onClick={() => jumpToEntryForm(row.month)}
                         className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)]"
                         aria-label={`${row.month} bearbeiten`}
                       >

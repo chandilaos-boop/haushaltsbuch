@@ -42,12 +42,20 @@ async function ensurePostgresSchemaAndSeeds(pool: Pool, db: AppDatabase): Promis
     has_active_until: boolean;
     has_price_changes: boolean;
     has_net_worth_snapshots: boolean;
+    has_net_worth_cash_cols: boolean;
   }>(`
     SELECT
       to_regclass('public.accounts') IS NOT NULL AS has_accounts,
       to_regclass('public.merchant_rules') IS NOT NULL AS has_merchant_rules,
       to_regclass('public.transaction_receipts') IS NOT NULL AS has_receipts,
       to_regclass('public.net_worth_snapshots') IS NOT NULL AS has_net_worth_snapshots,
+      EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'net_worth_snapshots'
+          AND column_name = 'cash_n26_cents'
+      ) AS has_net_worth_cash_cols,
       EXISTS (
         SELECT 1
         FROM information_schema.columns
@@ -79,7 +87,8 @@ async function ensurePostgresSchemaAndSeeds(pool: Pool, db: AppDatabase): Promis
       row?.has_receipts &&
       row?.has_active_until &&
       row?.has_price_changes &&
-      row?.has_net_worth_snapshots
+      row?.has_net_worth_snapshots &&
+      row?.has_net_worth_cash_cols
   );
 
   if (!schemaReady) {
