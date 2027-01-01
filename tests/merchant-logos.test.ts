@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildMerchantLogoUrl,
   resolveMerchantBrand,
+  resolveTransactionBrand,
 } from "@/lib/merchants/logos";
 import {
   formatBerlinDateGroupLabel,
@@ -61,6 +62,20 @@ describe("Händler-Logo-Zuordnung", () => {
     expect(resolveMerchantBrand("Universität Kassel")?.domain).toBe("uni-kassel.de");
     expect(resolveMerchantBrand("Netlify")?.domain).toBe("netlify.com");
     expect(resolveMerchantBrand("Wispr Flow")?.domain).toBe("wisprflow.ai");
+  });
+
+  it("zeigt bei Zinsen auf dem Trade-Republic-Konto immer das Trade-Republic-Logo", () => {
+    const merchant = "Du hast Zinsen erhalten";
+    const categoryId = "cat_kapitalertraege";
+    expect(
+      resolveTransactionBrand({ merchant, categoryId, accountId: "acc_trade_republic" })?.domain
+    ).toBe("traderepublic.com");
+    expect(
+      resolveTransactionBrand({ merchant: "Trade Republic Zinsen", categoryId })?.domain
+    ).toBe("traderepublic.com");
+    expect(
+      resolveTransactionBrand({ merchant, categoryId, accountId: "acc_n26" })
+    ).toBeNull();
   });
 
   it("verhindert Fehlzuordnungen bei kurzen Kürzeln und lokalen Händlern", () => {

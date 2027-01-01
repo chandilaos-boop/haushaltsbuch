@@ -35,7 +35,7 @@ import type { TransactionType } from "@/lib/finance/transaction-types";
 import {
   buildMerchantLogoUrl,
   CUSTOM_LOGO_PATHS,
-  resolveMerchantBrand,
+  resolveTransactionBrand,
 } from "@/lib/merchants/logos";
 
 const CATEGORY_ICON_MAP: Record<string, LucideIcon> = {
@@ -102,7 +102,9 @@ export function MerchantAvatar({
   size?: "sm" | "md";
 }) {
   const isInternalTransfer = type === "transfer" || categoryId === "cat_transfer";
-  const brand = isInternalTransfer ? null : resolveMerchantBrand(merchant);
+  const brand = isInternalTransfer
+    ? null
+    : resolveTransactionBrand({ merchant, categoryId, accountId });
   const [failedDomain, setFailedDomain] = useState<string | null>(null);
 
   const customAsset = brand?.customIcon

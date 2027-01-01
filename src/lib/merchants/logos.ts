@@ -432,6 +432,31 @@ export function resolveMerchantBrand(
   return null;
 }
 
+/**
+ * Resolves the brand for a whole transaction. Interest & other capital income on the
+ * Trade Republic account often carries a generic notification text as its merchant
+ * (e.g. "Du hast Zinsen erhalten"), so the account decides when the name has no brand.
+ */
+export function resolveTransactionBrand({
+  merchant,
+  categoryId,
+  accountId,
+}: {
+  merchant: string;
+  categoryId?: string | null;
+  accountId?: string | null;
+}): MerchantBrandMatch | null {
+  const brand = resolveMerchantBrand(merchant);
+  if (brand) return brand;
+  if (
+    accountId === "acc_trade_republic" &&
+    categoryId === "cat_kapitalertraege"
+  ) {
+    return resolveMerchantBrand("Trade Republic");
+  }
+  return null;
+}
+
 export function buildMerchantLogoUrl(domain: string): string {
   return `/api/merchant-logo?domain=${encodeURIComponent(domain)}`;
 }
