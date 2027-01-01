@@ -4,8 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
   CalendarPlus,
-  ChevronDown,
-  ChevronUp,
   Pencil,
   Save,
   Trash2,
@@ -673,14 +671,10 @@ export function NetWorthPanel({
   const [cashPhysicalInput, setCashPhysicalInput] = useState("");
   const [kfwInput, setKfwInput] = useState("");
   const [studierendenwerkInput, setStudierendenwerkInput] = useState("");
-  const [bafoegInput, setBafoegInput] = useState("");
-  const [debtOtherInput, setDebtOtherInput] = useState("");
   const [depositsInput, setDepositsInput] = useState("");
   const [repaymentInput, setRepaymentInput] = useState("");
   const [inflationInput, setInflationInput] = useState("");
   const [avgExpensesInput, setAvgExpensesInput] = useState("");
-  const [noteInput, setNoteInput] = useState("");
-  const [showOptionalFields, setShowOptionalFields] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [formMsg, setFormMsg] = useState<string | null>(null);
@@ -705,24 +699,10 @@ export function NetWorthPanel({
         setStudierendenwerkInput(
           centsToInput(existing.debtStudierendenwerkCents)
         );
-        setBafoegInput(
-          existing.debtBafoegCents > 0
-            ? centsToInput(existing.debtBafoegCents)
-            : ""
-        );
-        setDebtOtherInput(
-          existing.debtOtherCents > 0
-            ? centsToInput(existing.debtOtherCents)
-            : ""
-        );
         setDepositsInput(metricToInput(existing.depositsCents));
         setRepaymentInput(metricToInput(existing.debtRepaymentCents));
         setInflationInput(metricToInput(existing.inflationRateBp));
         setAvgExpensesInput(metricToInput(existing.avgMonthlyExpensesCents));
-        setNoteInput(existing.note);
-        if (existing.debtBafoegCents > 0 || existing.debtOtherCents > 0) {
-          setShowOptionalFields(true);
-        }
       } else {
         setDepotInput("");
         setRealEstateInput("");
@@ -733,13 +713,10 @@ export function NetWorthPanel({
         setCashPhysicalInput("");
         setKfwInput("");
         setStudierendenwerkInput("");
-        setBafoegInput("");
-        setDebtOtherInput("");
         setDepositsInput("");
         setRepaymentInput("");
         setInflationInput("");
         setAvgExpensesInput("");
-        setNoteInput("");
       }
     },
     []
@@ -898,16 +875,8 @@ export function NetWorthPanel({
         studierendenwerkInput,
         currentSnapshot?.debtStudierendenwerkCents ?? 0
       ) ?? 0;
-    const bafoeg =
-      parseOptionalEuroToCents(
-        bafoegInput,
-        currentSnapshot?.debtBafoegCents ?? 0
-      ) ?? 0;
-    const otherDebt =
-      parseOptionalEuroToCents(
-        debtOtherInput,
-        currentSnapshot?.debtOtherCents ?? 0
-      ) ?? 0;
+    const bafoeg = currentSnapshot?.debtBafoegCents ?? 0;
+    const otherDebt = currentSnapshot?.debtOtherCents ?? 0;
 
     const liquid =
       cashTr + cashN26 + cashComdirect + cashPaypal + cashPhysical;
@@ -925,8 +894,6 @@ export function NetWorthPanel({
     cashPhysicalInput,
     kfwInput,
     studierendenwerkInput,
-    bafoegInput,
-    debtOtherInput,
   ]);
 
   async function handleSave(e: React.FormEvent) {
@@ -975,14 +942,9 @@ export function NetWorthPanel({
       studierendenwerkInput,
       currentSnapshot?.debtStudierendenwerkCents ?? 0
     );
-    const debtBafoegCents = parseOptionalEuroToCents(
-      bafoegInput,
-      currentSnapshot?.debtBafoegCents ?? 0
-    );
-    const debtOtherCents = parseOptionalEuroToCents(
-      debtOtherInput,
-      currentSnapshot?.debtOtherCents ?? 0
-    );
+    // Altschulden und Notiz früherer Monate haben kein Feld mehr, bleiben aber erhalten
+    const debtBafoegCents = currentSnapshot?.debtBafoegCents ?? 0;
+    const debtOtherCents = currentSnapshot?.debtOtherCents ?? 0;
 
     if (
       depotCents === null ||
@@ -993,9 +955,7 @@ export function NetWorthPanel({
       cashPaypalCents === null ||
       cashPhysicalCents === null ||
       debtKfwCents === null ||
-      debtStudierendenwerkCents === null ||
-      debtBafoegCents === null ||
-      debtOtherCents === null
+      debtStudierendenwerkCents === null
     ) {
       setFormErr("Bitte gültige Euro-Beträge eingeben (z. B. 96.290,00).");
       return;
@@ -1055,7 +1015,7 @@ export function NetWorthPanel({
           debtRepaymentCents,
           inflationRateBp,
           avgMonthlyExpensesCents,
-          note: noteInput.trim(),
+          note: currentSnapshot?.note ?? "",
         }),
       });
       if (!res.ok) {
@@ -1481,65 +1441,6 @@ export function NetWorthPanel({
               />
             </div>
           </div>
-        </div>
-
-        {/* Optional Legacy Debts & Note */}
-        <div>
-          <button
-            type="button"
-            onClick={() => setShowOptionalFields((v) => !v)}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
-          >
-            {showOptionalFields ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
-            )}
-            Altschulden & Notiz (optional)
-          </button>
-
-          {showOptionalFields && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-                  BAföG-Schulden (€)
-                </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="0,00"
-                  value={bafoegInput}
-                  onChange={(e) => setBafoegInput(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-                  Sonstige Schulden (€)
-                </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="0,00"
-                  value={debtOtherInput}
-                  onChange={(e) => setDebtOtherInput(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-                  Notiz
-                </label>
-                <input
-                  type="text"
-                  placeholder="Optionaler Hinweis"
-                  value={noteInput}
-                  onChange={(e) => setNoteInput(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none"
-                />
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Live Calculation Bar + Submit */}
