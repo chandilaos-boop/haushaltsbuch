@@ -255,6 +255,14 @@ function extractMerchant(
   title: string,
   body: string
 ): string {
+  // Gleicher Name wie im PDF-Import, statt "Du hast Zinsen erhalten"
+  if (
+    provider === "trade_republic" &&
+    /\b(?:zinsen\s+erhalten|zinszahlung|zinsgutschrift)\b/i.test(`${title} ${body}`)
+  ) {
+    return "Trade Republic Zinsen";
+  }
+
   // Common German phrasing: "... bei <Merchant>", "... an <Merchant>", "... von <Merchant>"
   const patterns = [
     /\b(?:bei|at)\s+([A-Za-zÄÖÜäöüß0-9&*.'\/\- ]{2,50}?)(?:\s+(?:war|wurde|ist|bezahlt|ausgegeben|abgebucht|vorgemerkt|reserviert|mit|am|für)\b|[.,;!?](?:\s|$)|$)/i,

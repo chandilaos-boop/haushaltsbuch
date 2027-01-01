@@ -464,4 +464,22 @@ describe("Markdown-Reader & Provider-Parser", () => {
       amountCents: 1500,
     });
   });
+
+  it("erfasst die monatliche Zinszahlung von Trade Republic als Einnahme, Zinswerbung aber nicht", () => {
+    const { entries } = parseNotificationsMarkdown(
+      [
+        "- **31.12.2026, 11:25** (Trade Republic): Erhalte 5 % Zinsen | Lade deine Freunde zu Trade Republic ein. Kapitalverlust möglich. AGB gelten.",
+        "- **01.01.2027, 09:37** (Trade Republic): Du hast 0,72 € Zinsen erhalten | Deine monatliche Auszahlung ist da.",
+      ].join("\n")
+    );
+    expect(parseNotification(entries[0]).status).toBe("ignored");
+    expect(parseNotification(entries[1])).toMatchObject({
+      status: "parsed",
+      type: "income",
+      amountCents: 72,
+      accountId: "acc_trade_republic",
+      categoryId: "cat_kapitalertraege",
+      merchant: "Trade Republic Zinsen",
+    });
+  });
 });
