@@ -36,3 +36,4 @@ Fertig!
    - Schritt 2 („Inhalte von URL abrufen“) macht einen verschlüsselten `HTTPS POST`-Aufruf an deine Vercel-API, authentifiziert über deinen eingeschränkten `IMPORT_API_TOKEN` (der **nur** Rohmeldungen einliefern darf, aber nichts lesen oder löschen kann).
 3. Deine API parst die Zeile, wendet deine **Händler-Regeln-Datenbank** (Kategorie + Fixkosten-Intervall) an und speichert sie in Neon PostgreSQL (Frankfurt).
 4. Wenn dein Mac später aufwacht und der `launchd`-Importer dieselbe Zeile aus Obsidian noch einmal schickt, erkennt die Datenbank den identischen `entry_key` und überspringt sie mit **0 Duplikaten**.
+5. Ohne das Feld `sourceType` gilt ein Aufruf als `iphone_webhook` (einzelne Meldung) und lässt andere offene Prüffälle unberührt. Nur `markdown_watcher` (vollständige Datei vom Mac) markiert Prüffälle als „Veraltet“, deren Zeile in der Datei korrigiert oder entfernt wurde. `markdown_watcher` daher nie im Kurzbefehl setzen.

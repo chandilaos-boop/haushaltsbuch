@@ -178,7 +178,10 @@ describe("End-to-End Import, Idempotenz, Deduplizierung & CSV (PostgreSQL/PGlite
     // 1. Defekte Zeile landet in der Prüfliste
     const broken =
       "- **ungültiges-datum** (Trade Republic): 3,25 € bei Nordhessen Arena Kassel ausgegeben.";
-    const run1 = await ingestMarkdownContent(db, { content: broken });
+    const run1 = await ingestMarkdownContent(db, {
+      content: broken,
+      sourceType: "markdown_watcher",
+    });
     expect(run1.reviewEntries).toBe(1);
     expect(run1.createdTransactions).toBe(0);
 
@@ -192,7 +195,10 @@ describe("End-to-End Import, Idempotenz, Deduplizierung & CSV (PostgreSQL/PGlite
     // 2. Zeile wird in Bankbenachrichtigungen.md korrigiert
     const fixed =
       "- **20.12.2026, 15:37** (Trade Republic): 3,25 € bei Nordhessen Arena Kassel ausgegeben.";
-    const run2 = await ingestMarkdownContent(db, { content: fixed });
+    const run2 = await ingestMarkdownContent(db, {
+      content: fixed,
+      sourceType: "markdown_watcher",
+    });
     expect(run2.createdTransactions).toBe(1);
     expect(run2.reviewEntries).toBe(0);
 
@@ -208,6 +214,49 @@ describe("End-to-End Import, Idempotenz, Deduplizierung & CSV (PostgreSQL/PGlite
       .where(eq(rawNotifications.parserStatus, "needs_review"));
     expect(openReviews).toHaveLength(1);
     expect(openReviews[0].rawText).toContain("ungueltig;Kaputt");
+  });
+
+  it("lässt offene Prüffälle bei einzelnen iPhone-Meldungen unberührt und räumt sie erst nach Korrektur in der Datei auf", async () => {
+    const openReviews = async () =>
+      (
+        await db
+          .select()
+          .from(rawNotifications)
+          .where(eq(rawNotifications.parserStatus, "needs_review"))
+      ).map((r) => r.rawText);
+    const fileReview =
+      "- **ungültiges-datum** (Trade Republic): 3,25 € bei Arena ausgegeben.";
+    const phoneReview =
+      "- **kaputtes-datum** (Trade Republic): 4,50 € bei Kiosk ausgegeben.";
+    const payment =
+      "- **20.12.2026, 10:30** (Trade Republic): 20,55 € bei Rossmann ausgegeben.";
+
+    await ingestMarkdownContent(db, {
+      content: fileReview,
+      sourceType: "markdown_watcher",
+    });
+    await ingestMarkdownContent(db, { content: phoneReview });
+    await ingestMarkdownContent(db, { content: payment });
+    expect((await openReviews()).sort()).toEqual([phoneReview, fileReview].sort());
+
+    // Datei enthält die iPhone-Meldung (noch) nicht: Prüffall bleibt offen
+    await ingestMarkdownContent(db, {
+      content: [fileReview, payment].join("\n"),
+      sourceType: "markdown_watcher",
+    });
+    expect(await openReviews()).toHaveLength(2);
+
+    // Datei enthält sie, danach wird die Zeile entfernt: Prüffall ist veraltet
+    await ingestMarkdownContent(db, {
+      content: [fileReview, payment, phoneReview].join("\n"),
+      sourceType: "markdown_watcher",
+    });
+    expect(await openReviews()).toHaveLength(2);
+    await ingestMarkdownContent(db, {
+      content: [fileReview, payment].join("\n"),
+      sourceType: "markdown_watcher",
+    });
+    expect(await openReviews()).toEqual([fileReview]);
   });
 
   it("dedupliziert dieselbe Meldung aus iPhone-Webhook und Mac-Watcher trotz Formatabweichung (Klammern/NBSP)", async () => {

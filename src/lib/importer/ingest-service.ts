@@ -33,7 +33,12 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 export async function ingestEntries(
   db: AppDatabase,
   params: {
-    sourceType: "markdown_watcher" | "csv_import" | "manual_upload";
+    /** "markdown_watcher" steht immer für die vollständige Bankbenachrichtigungen.md. */
+    sourceType:
+      | "markdown_watcher"
+      | "iphone_webhook"
+      | "csv_import"
+      | "manual_upload";
     entries: ExtractedNotificationEntry[];
     checkpoint?: Record<string, unknown> | null;
   }
@@ -64,12 +69,26 @@ export async function ingestEntries(
     try {
       // Idempotency check by deterministic entryKey
       const existing = await db
-        .select({ id: rawNotifications.id })
+        .select({
+          id: rawNotifications.id,
+          parserStatus: rawNotifications.parserStatus,
+        })
         .from(rawNotifications)
         .where(eq(rawNotifications.entryKey, entry.entryKey))
         .limit(1);
 
       if (existing.length > 0) {
+        // A review item first sent by the iPhone is now confirmed to be in the
+        // file, so it may be reconciled once that line is corrected or removed.
+        if (
+          params.sourceType === "markdown_watcher" &&
+          existing[0].parserStatus === "needs_review"
+        ) {
+          await db
+            .update(rawNotifications)
+            .set({ importRunId })
+            .where(eq(rawNotifications.id, existing[0].id));
+        }
         continue;
       }
 
@@ -475,6 +494,8 @@ export async function ingestEntries(
 
   // Reconcile stale needs_review entries from earlier markdown_watcher runs
   // whose lines were corrected or removed in Bankbenachrichtigungen.md.
+  // Only a full-file import may do this: single iPhone messages say nothing
+  // about the other open review items.
   if (params.sourceType === "markdown_watcher" && params.entries.length > 0) {
     const currentEntryKeys = new Set(params.entries.map((e) => e.entryKey));
     const openMarkdownReviews = await db
@@ -547,13 +568,13 @@ export async function ingestMarkdownContent(
   db: AppDatabase,
   params: {
     content: string;
-    sourceType?: "markdown_watcher" | "manual_upload";
+    sourceType?: "markdown_watcher" | "iphone_webhook" | "manual_upload";
     checkpoint?: Record<string, unknown> | null;
   }
 ): Promise<IngestResult> {
   const parsed = parseNotificationsMarkdown(params.content);
   return ingestEntries(db, {
-    sourceType: params.sourceType ?? "markdown_watcher",
+    sourceType: params.sourceType ?? "iphone_webhook",
     entries: parsed.entries,
     checkpoint: {
       ...(params.checkpoint ?? {}),

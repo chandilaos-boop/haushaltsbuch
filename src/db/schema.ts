@@ -37,7 +37,7 @@ export const importRuns = pgTable(
   "import_runs",
   {
     id: text("id").primaryKey(),
-    sourceType: text("source_type").notNull(), // markdown_watcher | csv_import | manual_upload
+    sourceType: text("source_type").notNull(), // markdown_watcher | iphone_webhook | csv_import | manual_upload
     status: text("status").notNull(), // running | success | partial | failed
     startedAt: timestamp("started_at", { withTimezone: true })
       .notNull()

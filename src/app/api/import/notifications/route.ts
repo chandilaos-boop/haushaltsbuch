@@ -7,9 +7,10 @@ import { ingestMarkdownContent } from "@/lib/importer/ingest-service";
 const importBodySchema = z.object({
   content: z.string(),
   sourceType: z
-    .enum(["markdown_watcher", "manual_upload"])
+    .enum(["markdown_watcher", "iphone_webhook", "manual_upload"])
     .optional()
-    .default("markdown_watcher"),
+    // Der iPhone-Kurzbefehl sendet nur "content" mit einer einzelnen Meldung
+    .default("iphone_webhook"),
   checkpoint: z.record(z.unknown()).nullable().optional(),
 });
 
