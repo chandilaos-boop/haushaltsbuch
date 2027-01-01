@@ -236,6 +236,10 @@ export const netWorthSnapshots = pgTable(
       .default(0),
     debtBafoegCents: integer("debt_bafoeg_cents").notNull().default(0),
     debtOtherCents: integer("debt_other_cents").notNull().default(0),
+    depositsCents: integer("deposits_cents"), // null = nicht erfasst
+    debtRepaymentCents: integer("debt_repayment_cents"),
+    inflationRateBp: integer("inflation_rate_bp"),
+    avgMonthlyExpensesCents: integer("avg_monthly_expenses_cents"),
     note: text("note").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

@@ -9,6 +9,7 @@ import {
   getMonthEndDateString,
   getNetWorthReminderState,
 } from "@/lib/finance/net-worth";
+import { HISTORICAL_NET_WORTH_BASELINE } from "@/lib/finance/net-worth-history";
 
 const upsertSchema = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/, "Ungültiger Monat (YYYY-MM)."),
@@ -28,6 +29,11 @@ const upsertSchema = z.object({
   debtStudierendenwerkCents: z.number().int().min(0),
   debtBafoegCents: z.number().int().min(0).optional().default(0),
   debtOtherCents: z.number().int().min(0).optional().default(0),
+  // Weggelassen = vorhandenen Wert behalten, null = nicht erfasst
+  depositsCents: z.number().int().nullable().optional(),
+  debtRepaymentCents: z.number().int().min(0).nullable().optional(),
+  inflationRateBp: z.number().int().min(-10_000).max(10_000).nullable().optional(),
+  avgMonthlyExpensesCents: z.number().int().min(0).nullable().optional(),
   note: z.string().max(300).optional().default(""),
 });
 
@@ -41,7 +47,7 @@ export async function GET() {
     .from(netWorthSnapshots)
     .orderBy(asc(netWorthSnapshots.month));
 
-  const series = computeNetWorthSeries(rows);
+  const series = computeNetWorthSeries(rows, HISTORICAL_NET_WORTH_BASELINE);
   const reminder = getNetWorthReminderState(rows.map((r) => r.month));
 
   return NextResponse.json({
@@ -86,6 +92,10 @@ export async function PUT(request: Request) {
       debtStudierendenwerkCents: data.debtStudierendenwerkCents,
       debtBafoegCents: data.debtBafoegCents,
       debtOtherCents: data.debtOtherCents,
+      depositsCents: data.depositsCents,
+      debtRepaymentCents: data.debtRepaymentCents,
+      inflationRateBp: data.inflationRateBp,
+      avgMonthlyExpensesCents: data.avgMonthlyExpensesCents,
       note: data.note.trim(),
       updatedAt: now,
     })
@@ -105,6 +115,10 @@ export async function PUT(request: Request) {
         debtStudierendenwerkCents: data.debtStudierendenwerkCents,
         debtBafoegCents: data.debtBafoegCents,
         debtOtherCents: data.debtOtherCents,
+        depositsCents: data.depositsCents,
+        debtRepaymentCents: data.debtRepaymentCents,
+        inflationRateBp: data.inflationRateBp,
+        avgMonthlyExpensesCents: data.avgMonthlyExpensesCents,
         note: data.note.trim(),
         updatedAt: now,
       },

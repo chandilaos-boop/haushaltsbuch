@@ -167,4 +167,10 @@ ALTER TABLE "net_worth_snapshots" ADD COLUMN IF NOT EXISTS "cash_comdirect_cents
 ALTER TABLE "net_worth_snapshots" ADD COLUMN IF NOT EXISTS "cash_paypal_cents" integer DEFAULT 0 NOT NULL;
 ALTER TABLE "net_worth_snapshots" ADD COLUMN IF NOT EXISTS "cash_physical_cents" integer DEFAULT 0 NOT NULL;
 ALTER TABLE "net_worth_snapshots" ADD COLUMN IF NOT EXISTS "cash_trade_republic_cents" integer DEFAULT 0 NOT NULL;
+
+-- Migration 0007: Kennzahlen in Vermögensbilanz (Einzahlungen, Tilgung, Inflation, Ø Ausgaben)
+ALTER TABLE "net_worth_snapshots" ADD COLUMN IF NOT EXISTS "deposits_cents" integer;
+ALTER TABLE "net_worth_snapshots" ADD COLUMN IF NOT EXISTS "debt_repayment_cents" integer;
+ALTER TABLE "net_worth_snapshots" ADD COLUMN IF NOT EXISTS "inflation_rate_bp" integer;
+ALTER TABLE "net_worth_snapshots" ADD COLUMN IF NOT EXISTS "avg_monthly_expenses_cents" integer;
 `;

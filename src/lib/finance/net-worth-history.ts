@@ -1,3 +1,5 @@
+import type { NetWorthBaseline } from "./net-worth";
+
 export interface HistoricalNetWorthSeed {
   month: string; // YYYY-MM
   recordedAt: string; // YYYY-MM-DD
@@ -13,6 +15,10 @@ export interface HistoricalNetWorthSeed {
   debtStudierendenwerkCents: number;
   debtBafoegCents: number;
   debtOtherCents: number;
+  depositsCents: number; // Einzahlungen ins Depot (negativ = Entnahme)
+  debtRepaymentCents: number; // Tilgung im Monat
+  inflationRateBp: number; // Inflationsrate p. a. in Basispunkten (2,3 % = 230)
+  avgMonthlyExpensesCents: number; // Monatliche Ausgaben (Schnitt YTD)
   note: string;
 }
 
@@ -25,6 +31,8 @@ export interface HistoricalNetWorthSeed {
  * - cashComdirectCents = Girokonto (comdirect)
  * - cashPhysicalCents = Bargeld
  * - cashTradeRepublicCents = Tagesgeld (Trade Republic)
+ * sowie Einzahlungen, Tilgung, Inflationsrate und Ø-Monatsausgaben. Alle übrigen
+ * CSV-Spalten (Differenzen, Prozente, FI-Faktor) leitet computeNetWorthSeries ab.
  */
 export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] = [
   {
@@ -42,6 +50,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 500000,
     debtBafoegCents: 115400,
     debtOtherCents: 179444,
+    depositsCents: 5000,
+    debtRepaymentCents: 49556,
+    inflationRateBp: 230,
+    avgMonthlyExpensesCents: 218100,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -59,6 +71,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 500000,
     debtBafoegCents: 115400,
     debtOtherCents: 168888,
+    depositsCents: 5000,
+    debtRepaymentCents: 10556,
+    inflationRateBp: 230,
+    avgMonthlyExpensesCents: 184900,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -76,6 +92,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 500000,
     debtBafoegCents: 115400,
     debtOtherCents: 158332,
+    depositsCents: 505000,
+    debtRepaymentCents: 10556,
+    inflationRateBp: 220,
+    avgMonthlyExpensesCents: 193600,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -93,6 +113,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 500000,
     debtBafoegCents: 76400,
     debtOtherCents: 147776,
+    depositsCents: 5000,
+    debtRepaymentCents: 78556,
+    inflationRateBp: 210,
+    avgMonthlyExpensesCents: 191400,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -110,6 +134,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 486000,
     debtBafoegCents: 76400,
     debtOtherCents: 137220,
+    depositsCents: 5000,
+    debtRepaymentCents: 73000,
+    inflationRateBp: 210,
+    avgMonthlyExpensesCents: 186000,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -127,6 +155,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 472000,
     debtBafoegCents: 76400,
     debtOtherCents: 126664,
+    depositsCents: 5000,
+    debtRepaymentCents: 97556,
+    inflationRateBp: 200,
+    avgMonthlyExpensesCents: 201300,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -144,6 +176,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 458000,
     debtBafoegCents: 37400,
     debtOtherCents: 116108,
+    depositsCents: 0,
+    debtRepaymentCents: 87000,
+    inflationRateBp: 200,
+    avgMonthlyExpensesCents: 208300,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -161,6 +197,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 444000,
     debtBafoegCents: 37400,
     debtOtherCents: 105552,
+    depositsCents: 5000,
+    debtRepaymentCents: 48000,
+    inflationRateBp: 220,
+    avgMonthlyExpensesCents: 217800,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -178,6 +218,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 430000,
     debtBafoegCents: 37400,
     debtOtherCents: 94996,
+    depositsCents: -145000,
+    debtRepaymentCents: 48000,
+    inflationRateBp: 240,
+    avgMonthlyExpensesCents: 211400,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -195,6 +239,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 416000,
     debtBafoegCents: 0,
     debtOtherCents: 84440,
+    depositsCents: 5000,
+    debtRepaymentCents: 87000,
+    inflationRateBp: 230,
+    avgMonthlyExpensesCents: 222671,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -212,6 +260,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 402000,
     debtBafoegCents: 0,
     debtOtherCents: 73884,
+    depositsCents: 0,
+    debtRepaymentCents: 58542,
+    inflationRateBp: 230,
+    avgMonthlyExpensesCents: 222156,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -229,6 +281,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 388000,
     debtBafoegCents: 0,
     debtOtherCents: 63328,
+    depositsCents: 5000,
+    debtRepaymentCents: 58542,
+    inflationRateBp: 180,
+    avgMonthlyExpensesCents: 224295,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -246,6 +302,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 374000,
     debtBafoegCents: 0,
     debtOtherCents: 52772,
+    depositsCents: 5000,
+    debtRepaymentCents: 58542,
+    inflationRateBp: 210,
+    avgMonthlyExpensesCents: 195681,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -263,6 +323,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 360000,
     debtBafoegCents: 0,
     debtOtherCents: 42216,
+    depositsCents: -146724,
+    debtRepaymentCents: 58542,
+    inflationRateBp: 190,
+    avgMonthlyExpensesCents: 185007,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -280,6 +344,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 346000,
     debtBafoegCents: 0,
     debtOtherCents: 31660,
+    depositsCents: 5000,
+    debtRepaymentCents: 58542,
+    inflationRateBp: 270,
+    avgMonthlyExpensesCents: 198500,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -297,6 +365,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 332000,
     debtBafoegCents: 0,
     debtOtherCents: 21104,
+    depositsCents: -50000,
+    debtRepaymentCents: 58542,
+    inflationRateBp: 290,
+    avgMonthlyExpensesCents: 210600,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -314,6 +386,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 318000,
     debtBafoegCents: 0,
     debtOtherCents: 10548,
+    depositsCents: -45000,
+    debtRepaymentCents: 58542,
+    inflationRateBp: 260,
+    avgMonthlyExpensesCents: 223100,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -331,6 +407,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 304000,
     debtBafoegCents: 0,
     debtOtherCents: 0,
+    depositsCents: -245000,
+    debtRepaymentCents: 58542,
+    inflationRateBp: 230,
+    avgMonthlyExpensesCents: 233678,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -348,6 +428,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 290000,
     debtBafoegCents: 0,
     debtOtherCents: 0,
+    depositsCents: -345000,
+    debtRepaymentCents: 58542,
+    inflationRateBp: 280,
+    avgMonthlyExpensesCents: 265900,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -365,6 +449,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 276000,
     debtBafoegCents: 0,
     debtOtherCents: 0,
+    depositsCents: 5000,
+    debtRepaymentCents: 58542,
+    inflationRateBp: 290,
+    avgMonthlyExpensesCents: 261700,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -382,6 +470,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 262000,
     debtBafoegCents: 0,
     debtOtherCents: 0,
+    depositsCents: 5000,
+    debtRepaymentCents: 58542,
+    inflationRateBp: 330,
+    avgMonthlyExpensesCents: 269900,
     note: "Import aus Vermögensbilanz.csv",
   },
   {
@@ -399,6 +491,10 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 248000,
     debtBafoegCents: 0,
     debtOtherCents: 0,
+    depositsCents: 5000,
+    debtRepaymentCents: 58542,
+    inflationRateBp: 280,
+    avgMonthlyExpensesCents: 285900,
     note: "Import aus Vermögensbilanz.csv (comdirect-Feld '88ß,64' in CSV nicht summiert)",
   },
   {
@@ -416,6 +512,22 @@ export const HISTORICAL_NET_WORTH_SNAPSHOTS: readonly HistoricalNetWorthSeed[] =
     debtStudierendenwerkCents: 234000,
     debtBafoegCents: 0,
     debtOtherCents: 0,
+    depositsCents: 5000,
+    debtRepaymentCents: 58542,
+    inflationRateBp: 260,
+    avgMonthlyExpensesCents: 282113,
     note: "Import aus Vermögensbilanz.csv",
   },
 ];
+
+/**
+ * Stand Ende Dezember 2024, aus den Vormonats-Differenzen der ersten CSV-Zeile
+ * zurückgerechnet. Dient nur als Vergleichsbasis für Januar 2025.
+ */
+export const HISTORICAL_NET_WORTH_BASELINE: NetWorthBaseline = {
+  month: "2024-12",
+  depotCents: 8468100,
+  cashAndSavingsCents: 979100,
+  totalDebtCents: 5175501,
+  netWorthCents: 4271699,
+};

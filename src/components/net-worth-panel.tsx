@@ -14,6 +14,7 @@ import {
 import { formatCents, parseUserAmountToCents } from "@/lib/finance/money";
 import {
   buildNetWorthReminderIcs,
+  FI_TARGET_FACTOR,
   getMonthEndDateString,
 } from "@/lib/finance/net-worth";
 import {
@@ -35,6 +36,245 @@ function parseOptionalEuroToCents(
   const parsed = parseUserAmountToCents(trimmed);
   if (parsed === null || parsed < 0) return null;
   return parsed;
+}
+
+/** Leeres Feld behält den vorhandenen Wert (null = nicht erfasst), undefined = ungültig. */
+function parseMetricInput(
+  raw: string,
+  existing: number | null,
+  allowNegative = false
+): number | null | undefined {
+  const trimmed = raw.trim().replace(/^[−–]/, "-").replace(/%$/, "");
+  if (!trimmed) return existing;
+  const parsed = parseUserAmountToCents(trimmed);
+  if (parsed === null) return undefined;
+  if (!trimmed.startsWith("-")) return parsed;
+  return allowNegative ? -parsed : undefined;
+}
+
+function metricToInput(value: number | null): string {
+  return value === null ? "" : centsToInput(value);
+}
+
+function formatNumberDe(value: number, digits: number): string {
+  return Math.abs(value).toLocaleString("de-DE", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+}
+
+function formatSignedPct(value: number): string {
+  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
+  return `${sign}${formatNumberDe(value, 1)} %`;
+}
+
+function signedTone(value: number, positiveIsGood = true): string {
+  if (value === 0) return "text-[var(--text-muted)]";
+  return value > 0 === positiveIsGood
+    ? "text-emerald-700 dark:text-emerald-400"
+    : "text-red-600 dark:text-red-400";
+}
+
+function StatCard({
+  label,
+  value,
+  valueClassName = "",
+  children,
+}: {
+  label: string;
+  value: string;
+  valueClassName?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+      <p className="text-xs font-medium text-[var(--text-muted)]">{label}</p>
+      <p
+        className={`text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums mt-2 ${valueClassName}`}
+      >
+        {value}
+      </p>
+      <div className="text-xs text-[var(--text-muted)] mt-1 space-y-0.5 tabular-nums">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function DeltaLine({
+  cents,
+  pct = null,
+  suffix,
+  positiveIsGood = true,
+}: {
+  cents: number | null;
+  pct?: number | null;
+  suffix: string;
+  positiveIsGood?: boolean;
+}) {
+  if (cents === null) return null;
+  return (
+    <p className={signedTone(cents, positiveIsGood)}>
+      {formatCents(cents, "EUR", { showSign: true })}
+      {pct !== null ? ` (${formatSignedPct(pct)})` : ""} {suffix}
+    </p>
+  );
+}
+
+function MonthStats({ row }: { row: NetWorthSnapshotDTO }) {
+  const debtParts = [
+    ["KfW", row.debtKfwCents],
+    ["Stud.-Werk", row.debtStudierendenwerkCents],
+    ["BAföG", row.debtBafoegCents],
+    ["Sonstige", row.debtOtherCents],
+  ] as const;
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <StatCard
+        label="Nettovermögen"
+        value={formatCents(row.netWorthCents)}
+        valueClassName={
+          row.netWorthCents >= 0
+            ? "text-teal-700 dark:text-teal-300"
+            : "text-red-600 dark:text-red-400"
+        }
+      >
+        <DeltaLine
+          cents={row.deltaNetWorthCents}
+          pct={row.deltaNetWorthPct}
+          suffix="zum Vormonat"
+        />
+        <p>Vermögen gesamt: {formatCents(row.totalAssetsCents)}</p>
+      </StatCard>
+
+      <StatCard
+        label="Depot (Trade Republic)"
+        value={formatCents(row.depotCents)}
+      >
+        <DeltaLine cents={row.deltaDepotCents} suffix="zum Vormonat" />
+        {row.depositsCents !== null && (
+          <p>
+            {row.depositsCents < 0 ? "Entnahmen" : "Einzahlungen"}:{" "}
+            {formatCents(Math.abs(row.depositsCents))}
+          </p>
+        )}
+      </StatCard>
+
+      <StatCard
+        label="Immo-Spar, Konten & Bargeld"
+        value={formatCents(row.realEstateSavingsCents + row.liquidCashCents)}
+      >
+        <DeltaLine cents={row.deltaCashAndSavingsCents} suffix="zum Vormonat" />
+        <p>
+          Immo-Spar: {formatCents(row.realEstateSavingsCents)} · Konten & Bar:{" "}
+          {formatCents(row.liquidCashCents)}
+        </p>
+      </StatCard>
+
+      <StatCard
+        label="Schulden gesamt"
+        value={formatCents(row.totalDebtCents)}
+        valueClassName="text-amber-700 dark:text-amber-300"
+      >
+        <DeltaLine
+          cents={row.deltaDebtCents}
+          suffix="zum Vormonat"
+          positiveIsGood={false}
+        />
+        {row.debtRepaymentCents !== null && (
+          <p>
+            Tilgung: {formatCents(row.debtRepaymentCents)}
+            {row.deltaDebtExclRepaymentCents !== null &&
+              ` · ohne Tilgung: ${formatCents(row.deltaDebtExclRepaymentCents, "EUR", { showSign: true })}`}
+          </p>
+        )}
+        <p>
+          {debtParts
+            .filter(([, cents]) => cents > 0)
+            .map(([label, cents]) => `${label}: ${formatCents(cents)}`)
+            .join(" · ")}
+        </p>
+      </StatCard>
+
+      <StatCard
+        label="Depotentwicklung ohne Einzahlungen"
+        value={
+          row.depotReturnCents !== null
+            ? formatCents(row.depotReturnCents, "EUR", { showSign: true })
+            : "–"
+        }
+        valueClassName={
+          row.depotReturnCents !== null ? signedTone(row.depotReturnCents) : ""
+        }
+      >
+        <p>
+          {row.depotReturnPct !== null
+            ? `${formatSignedPct(row.depotReturnPct)} zum Vormonat`
+            : "Einzahlungen nicht erfasst"}
+        </p>
+      </StatCard>
+
+      <StatCard
+        label="Netto ohne Einzahlungen & Tilgung"
+        value={
+          row.organicChangeCents !== null
+            ? formatCents(row.organicChangeCents, "EUR", { showSign: true })
+            : "–"
+        }
+        valueClassName={
+          row.organicChangeCents !== null
+            ? signedTone(row.organicChangeCents)
+            : ""
+        }
+      >
+        <p>
+          {row.organicChangePct !== null
+            ? `${formatSignedPct(row.organicChangePct)} zum Vormonat`
+            : "Einzahlungen oder Tilgung nicht erfasst"}
+        </p>
+        {row.inflationRateBp !== null && (
+          <p>
+            {row.organicChangeRealPct !== null &&
+              `Inflationsbereinigt: ${formatSignedPct(row.organicChangeRealPct)} · `}
+            Inflation: {row.inflationRateBp < 0 ? "−" : ""}
+            {formatNumberDe(row.inflationRateBp / 100, 1)} %
+          </p>
+        )}
+      </StatCard>
+
+      <StatCard
+        label="Ø Monatsausgaben"
+        value={
+          row.avgMonthlyExpensesCents !== null
+            ? formatCents(row.avgMonthlyExpensesCents)
+            : "–"
+        }
+      >
+        <p>
+          {row.avgMonthlyExpensesCents !== null
+            ? "Schnitt seit Jahresbeginn"
+            : "Nicht erfasst"}
+        </p>
+      </StatCard>
+
+      <StatCard
+        label="FI-Faktor"
+        value={
+          row.fiFactor !== null
+            ? `${row.fiFactor < 0 ? "−" : ""}${formatNumberDe(row.fiFactor, 2)}`
+            : "–"
+        }
+      >
+        <p>
+          {row.fiProgressPct !== null
+            ? `${row.fiProgressPct < 0 ? "−" : ""}${formatNumberDe(row.fiProgressPct, 2)} % vom Ziel ${FI_TARGET_FACTOR}`
+            : "Ø Monatsausgaben nicht erfasst"}
+        </p>
+        <p>Nettovermögen ÷ Jahresausgaben</p>
+      </StatCard>
+    </div>
+  );
 }
 
 function formatShortMonth(monthKey: string): string {
@@ -65,13 +305,15 @@ function formatDateDe(isoDate: string): string {
 
 function NetWorthTrendChart({
   rows,
+  selectedMonth,
   onSelectMonth,
 }: {
   rows: NetWorthSnapshotDTO[];
+  selectedMonth: string | null;
   onSelectMonth?: (month: string) => void;
 }) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const [pinnedIdx, setPinnedIdx] = useState<number | null>(null);
+  const [pinnedMonth, setPinnedMonth] = useState<string | null>(null);
 
   if (rows.length === 0) {
     return (
@@ -81,13 +323,18 @@ function NetWorthTrendChart({
     );
   }
 
+  // Hover hat Vorrang, sonst ist der oben gewählte Monat markiert.
+  const selectedIdx = rows.findIndex((r) => r.month === selectedMonth);
   const activeIdx =
     hoveredIdx !== null
       ? Math.min(hoveredIdx, rows.length - 1)
-      : pinnedIdx !== null
-        ? Math.min(pinnedIdx, rows.length - 1)
+      : selectedIdx >= 0
+        ? selectedIdx
         : null;
   const activeRow = activeIdx !== null ? rows[activeIdx] : null;
+  const showTooltip =
+    hoveredIdx !== null ||
+    (pinnedMonth !== null && pinnedMonth === selectedMonth);
 
   const allValues = rows.flatMap((r) => [
     r.totalAssetsCents,
@@ -167,7 +414,7 @@ function NetWorthTrendChart({
         className="relative w-full max-w-[1040px] mx-auto"
         onMouseLeave={() => setHoveredIdx(null)}
       >
-        {activeRow && (
+        {activeRow && showTooltip && (
           <div
             className="pointer-events-none absolute top-2 z-20 w-56 rounded-xl border border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-sm p-3 shadow-lg text-xs tabular-nums transition-all duration-75"
             style={{
@@ -362,7 +609,9 @@ function NetWorthTrendChart({
                   className="cursor-pointer"
                   onMouseEnter={() => setHoveredIdx(i)}
                   onClick={() => {
-                    setPinnedIdx((prev) => (prev === i ? null : i));
+                    setPinnedMonth((prev) =>
+                      prev === r.month ? null : r.month
+                    );
                     onSelectMonth?.(r.month);
                   }}
                 />
@@ -392,10 +641,14 @@ function NetWorthTrendChart({
 }
 
 export function NetWorthPanel({
+  month,
+  onMonthChange,
   refreshTick,
   focusFormTick = 0,
   onChanged,
 }: {
+  month: string;
+  onMonthChange: (month: string) => void;
   refreshTick: number;
   focusFormTick?: number;
   onChanged: () => void;
@@ -422,6 +675,10 @@ export function NetWorthPanel({
   const [studierendenwerkInput, setStudierendenwerkInput] = useState("");
   const [bafoegInput, setBafoegInput] = useState("");
   const [debtOtherInput, setDebtOtherInput] = useState("");
+  const [depositsInput, setDepositsInput] = useState("");
+  const [repaymentInput, setRepaymentInput] = useState("");
+  const [inflationInput, setInflationInput] = useState("");
+  const [avgExpensesInput, setAvgExpensesInput] = useState("");
   const [noteInput, setNoteInput] = useState("");
   const [showOptionalFields, setShowOptionalFields] = useState(false);
 
@@ -432,6 +689,7 @@ export function NetWorthPanel({
     null
   );
   const [initializedMonth, setInitializedMonth] = useState(false);
+  const monthRef = useRef(month);
 
   const populateFieldsFromSnapshot = useCallback(
     (existing: NetWorthSnapshotDTO | undefined) => {
@@ -457,6 +715,10 @@ export function NetWorthPanel({
             ? centsToInput(existing.debtOtherCents)
             : ""
         );
+        setDepositsInput(metricToInput(existing.depositsCents));
+        setRepaymentInput(metricToInput(existing.debtRepaymentCents));
+        setInflationInput(metricToInput(existing.inflationRateBp));
+        setAvgExpensesInput(metricToInput(existing.avgMonthlyExpensesCents));
         setNoteInput(existing.note);
         if (existing.debtBafoegCents > 0 || existing.debtOtherCents > 0) {
           setShowOptionalFields(true);
@@ -473,6 +735,10 @@ export function NetWorthPanel({
         setStudierendenwerkInput("");
         setBafoegInput("");
         setDebtOtherInput("");
+        setDepositsInput("");
+        setRepaymentInput("");
+        setInflationInput("");
+        setAvgExpensesInput("");
         setNoteInput("");
       }
     },
@@ -500,11 +766,14 @@ export function NetWorthPanel({
         const hasCurrentMonth = payload.snapshots.some(
           (s) => s.month === currentMonthKey
         );
-        const target = payload.reminder.isDue
-          ? payload.reminder.targetMonth
-          : hasCurrentMonth || !latestExisting
-            ? currentMonthKey
-            : latestExisting.month;
+        const target =
+          monthRef.current !== currentMonthKey
+            ? monthRef.current
+            : payload.reminder.isDue
+              ? payload.reminder.targetMonth
+              : hasCurrentMonth || !latestExisting
+                ? currentMonthKey
+                : latestExisting.month;
         setFormMonth(target);
         populateFieldsFromSnapshot(
           payload.snapshots.find((s) => s.month === target)
@@ -542,16 +811,29 @@ export function NetWorthPanel({
     () => snapshots.find((s) => s.month === formMonth) ?? null,
     [snapshots, formMonth]
   );
+  // Statistik oben: gewählter Monat, sonst der letzte Stand davor.
+  const shownSnapshot = useMemo(
+    () => [...snapshots].reverse().find((s) => s.month <= month) ?? null,
+    [snapshots, month]
+  );
   const reverseSnapshots = useMemo(
     () => [...snapshots].reverse(),
     [snapshots]
   );
 
-  function jumpToEntryForm(targetMonth: string) {
-    setFormMonth(targetMonth);
+  // Monatswechsel in der Kopfzeile (Pfeile, ⌘←/⌘→, Heute) ins Formular übernehmen.
+  useEffect(() => {
+    if (monthRef.current === month) return;
+    monthRef.current = month;
+    if (month === formMonth) return;
+    setFormMonth(month);
     setFormMsg(null);
     setFormErr(null);
-    populateFieldsFromSnapshot(snapshots.find((s) => s.month === targetMonth));
+    populateFieldsFromSnapshot(snapshots.find((s) => s.month === month));
+  }, [month, formMonth, snapshots, populateFieldsFromSnapshot]);
+
+  function jumpToEntryForm(targetMonth: string) {
+    handleMonthChange(targetMonth);
 
     setFormHighlighted(true);
     window.setTimeout(() => setFormHighlighted(false), 1800);
@@ -565,11 +847,10 @@ export function NetWorthPanel({
   }
 
   function handleMonthChange(nextMonth: string) {
-    if (!/^\d{4}-\d{2}$/.test(nextMonth)) {
-      setFormMonth(nextMonth);
-      return;
-    }
+    // Leere oder halb getippte Werte des Monatsfelds ignorieren
+    if (!/^20\d{2}-\d{2}$/.test(nextMonth)) return;
     setFormMonth(nextMonth);
+    onMonthChange(nextMonth);
     setFormMsg(null);
     setFormErr(null);
     populateFieldsFromSnapshot(snapshots.find((s) => s.month === nextMonth));
@@ -720,6 +1001,36 @@ export function NetWorthPanel({
       return;
     }
 
+    const depositsCents = parseMetricInput(
+      depositsInput,
+      currentSnapshot?.depositsCents ?? null,
+      true
+    );
+    const debtRepaymentCents = parseMetricInput(
+      repaymentInput,
+      currentSnapshot?.debtRepaymentCents ?? null
+    );
+    const inflationRateBp = parseMetricInput(
+      inflationInput,
+      currentSnapshot?.inflationRateBp ?? null,
+      true
+    );
+    const avgMonthlyExpensesCents = parseMetricInput(
+      avgExpensesInput,
+      currentSnapshot?.avgMonthlyExpensesCents ?? null
+    );
+    if (
+      depositsCents === undefined ||
+      debtRepaymentCents === undefined ||
+      inflationRateBp === undefined ||
+      avgMonthlyExpensesCents === undefined
+    ) {
+      setFormErr(
+        "Bitte gültige Kennzahlen eingeben (z. B. Einzahlungen −450,00, Inflation 2,6)."
+      );
+      return;
+    }
+
     setSaving(true);
     try {
       const res = await fetch("/api/net-worth", {
@@ -740,6 +1051,10 @@ export function NetWorthPanel({
           debtStudierendenwerkCents,
           debtBafoegCents,
           debtOtherCents,
+          depositsCents,
+          debtRepaymentCents,
+          inflationRateBp,
+          avgMonthlyExpensesCents,
           note: noteInput.trim(),
         }),
       });
@@ -845,89 +1160,23 @@ export function NetWorthPanel({
         </div>
       )}
 
-      {/* KPI Cards */}
-      {latest && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
-            <p className="text-xs font-medium text-[var(--text-muted)]">
-              Nettovermögen ({formatShortMonth(latest.month)})
-            </p>
-            <p
-              className={`text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums mt-2 ${
-                latest.netWorthCents >= 0
-                  ? "text-teal-700 dark:text-teal-300"
-                  : "text-red-600 dark:text-red-400"
-              }`}
-            >
-              {formatCents(latest.netWorthCents)}
-            </p>
-            {latest.deltaNetWorthCents !== null && (
-              <p
-                className={`text-xs mt-1 tabular-nums ${
-                  latest.deltaNetWorthCents >= 0
-                    ? "text-emerald-700 dark:text-emerald-400"
-                    : "text-red-600 dark:text-red-400"
-                }`}
-              >
-                {formatCents(latest.deltaNetWorthCents, "EUR", {
-                  showSign: true,
-                })}
-                {latest.deltaNetWorthPct !== null
-                  ? ` (${latest.deltaNetWorthPct >= 0 ? "+" : ""}${latest.deltaNetWorthPct.toFixed(1).replace(".", ",")} %) zum Vormonat`
-                  : " zum Vormonat"}
-              </p>
-            )}
-          </div>
-
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
-            <p className="text-xs font-medium text-[var(--text-muted)]">
-              Depot (Trade Republic)
-            </p>
-            <p className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums mt-2">
-              {formatCents(latest.depotCents)}
-            </p>
-            {latest.deltaDepotCents !== null && (
-              <p
-                className={`text-xs mt-1 tabular-nums ${
-                  latest.deltaDepotCents >= 0
-                    ? "text-emerald-700 dark:text-emerald-400"
-                    : "text-red-600 dark:text-red-400"
-                }`}
-              >
-                {formatCents(latest.deltaDepotCents, "EUR", { showSign: true })}{" "}
-                zum Vormonat
-              </p>
-            )}
-          </div>
-
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
-            <p className="text-xs font-medium text-[var(--text-muted)]">
-              Immo-Spar, Konten & Bargeld
-            </p>
-            <p className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums mt-2">
-              {formatCents(
-                latest.realEstateSavingsCents + latest.liquidCashCents
-              )}
-            </p>
-            <p className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
-              Immo-Spar: {formatCents(latest.realEstateSavingsCents)} · Konten &
-              Bar: {formatCents(latest.liquidCashCents)}
+      {/* Statistik des gewählten Monats */}
+      {snapshots.length > 0 && (
+        <section className="space-y-3" aria-live="polite">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h3 className="text-sm font-semibold capitalize">
+              {formatBerlinMonthLabel(shownSnapshot?.month ?? month)}
+            </h3>
+            <p className="text-xs text-[var(--text-muted)]">
+              {!shownSnapshot
+                ? `Kein Stand vorhanden. Die Historie beginnt im ${formatBerlinMonthLabel(snapshots[0].month)}.`
+                : shownSnapshot.month === month
+                  ? `Stand ${formatDateDe(shownSnapshot.recordedAt)}`
+                  : `Letzter Stand, für ${formatBerlinMonthLabel(month)} ist noch nichts eingetragen.`}
             </p>
           </div>
-
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
-            <p className="text-xs font-medium text-[var(--text-muted)]">
-              Schulden gesamt
-            </p>
-            <p className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums mt-2 text-amber-700 dark:text-amber-300">
-              {formatCents(latest.totalDebtCents)}
-            </p>
-            <p className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
-              KfW: {formatCents(latest.debtKfwCents)} · Stud.-Werk:{" "}
-              {formatCents(latest.debtStudierendenwerkCents)}
-            </p>
-          </div>
-        </div>
+          {shownSnapshot && <MonthStats row={shownSnapshot} />}
+        </section>
       )}
 
       {/* Trend Chart */}
@@ -945,6 +1194,7 @@ export function NetWorthPanel({
         ) : (
           <NetWorthTrendChart
             rows={snapshots}
+            selectedMonth={shownSnapshot?.month ?? null}
             onSelectMonth={(m) => handleMonthChange(m)}
           />
         )}
@@ -1166,6 +1416,67 @@ export function NetWorthPanel({
                 }
                 value={studierendenwerkInput}
                 onChange={(e) => setStudierendenwerkInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Section 4: Kennzahlen */}
+        <div className="space-y-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Kennzahlen des Monats
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                Einzahlungen ins Depot (€)
+              </label>
+              <input
+                type="text"
+                inputMode="text"
+                placeholder="z. B. 50,00 oder −450,00"
+                value={depositsInput}
+                onChange={(e) => setDepositsInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                Tilgung (€)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="z. B. 585,42"
+                value={repaymentInput}
+                onChange={(e) => setRepaymentInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                Inflationsrate (%)
+              </label>
+              <input
+                type="text"
+                inputMode="text"
+                placeholder="z. B. 2,6"
+                value={inflationInput}
+                onChange={(e) => setInflationInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                Ø Monatsausgaben (€)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="z. B. 2.821,13"
+                value={avgExpensesInput}
+                onChange={(e) => setAvgExpensesInput(e.target.value)}
                 className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
               />
             </div>

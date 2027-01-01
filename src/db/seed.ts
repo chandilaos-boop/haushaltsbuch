@@ -404,6 +404,10 @@ export async function seedDefaults(db: AppDatabase): Promise<void> {
       cashPhysicalCents: netWorthSnapshots.cashPhysicalCents,
       cashTradeRepublicCents: netWorthSnapshots.cashTradeRepublicCents,
       cashOtherCents: netWorthSnapshots.cashOtherCents,
+      depositsCents: netWorthSnapshots.depositsCents,
+      debtRepaymentCents: netWorthSnapshots.debtRepaymentCents,
+      inflationRateBp: netWorthSnapshots.inflationRateBp,
+      avgMonthlyExpensesCents: netWorthSnapshots.avgMonthlyExpensesCents,
     })
     .from(netWorthSnapshots);
 
@@ -427,6 +431,10 @@ export async function seedDefaults(db: AppDatabase): Promise<void> {
           debtStudierendenwerkCents: snap.debtStudierendenwerkCents,
           debtBafoegCents: snap.debtBafoegCents,
           debtOtherCents: snap.debtOtherCents,
+          depositsCents: snap.depositsCents,
+          debtRepaymentCents: snap.debtRepaymentCents,
+          inflationRateBp: snap.inflationRateBp,
+          avgMonthlyExpensesCents: snap.avgMonthlyExpensesCents,
           note: snap.note,
         })
         .onConflictDoNothing();
@@ -458,6 +466,34 @@ export async function seedDefaults(db: AppDatabase): Promise<void> {
           })
           .where(eq(netWorthSnapshots.id, row.id));
       }
+    }
+
+    // Kennzahlen aus der CSV einmalig nachtragen, sobald noch kein Monat welche hat.
+    // Fehlende CSV-Monate werden dabei ergänzt; vorhandene Kontostände bleiben unberührt.
+    const hasAnyMetrics = existingNetWorth.some(
+      (r) =>
+        r.depositsCents !== null ||
+        r.debtRepaymentCents !== null ||
+        r.inflationRateBp !== null ||
+        r.avgMonthlyExpensesCents !== null
+    );
+    if (!hasAnyMetrics) {
+      await db.transaction(async (tx) => {
+        for (const snap of HISTORICAL_NET_WORTH_SNAPSHOTS) {
+          await tx
+            .insert(netWorthSnapshots)
+            .values({ id: `nw_${snap.month}`, ...snap })
+            .onConflictDoUpdate({
+              target: netWorthSnapshots.month,
+              set: {
+                depositsCents: snap.depositsCents,
+                debtRepaymentCents: snap.debtRepaymentCents,
+                inflationRateBp: snap.inflationRateBp,
+                avgMonthlyExpensesCents: snap.avgMonthlyExpensesCents,
+              },
+            });
+        }
+      });
     }
   }
 }

@@ -16,8 +16,24 @@ export interface NetWorthSnapshotInput {
   debtStudierendenwerkCents: number;
   debtBafoegCents: number;
   debtOtherCents: number;
+  depositsCents: number | null; // Einzahlungen ins Depot (negativ = Entnahme)
+  debtRepaymentCents: number | null; // Tilgung im Monat
+  inflationRateBp: number | null; // p. a. in Basispunkten (2,3 % = 230)
+  avgMonthlyExpensesCents: number | null; // Ø Monatsausgaben (YTD)
   note: string;
 }
+
+/** Stand des Monats vor der ersten Zeile, nur als Vergleichsbasis. */
+export interface NetWorthBaseline {
+  month: string; // YYYY-MM
+  depotCents: number;
+  cashAndSavingsCents: number;
+  totalDebtCents: number;
+  netWorthCents: number;
+}
+
+/** FI-Ziel: Nettovermögen = 25 Jahresausgaben. */
+export const FI_TARGET_FACTOR = 25;
 
 export interface ComputedNetWorthRow extends NetWorthSnapshotInput {
   liquidCashCents: number;
@@ -28,6 +44,15 @@ export interface ComputedNetWorthRow extends NetWorthSnapshotInput {
   deltaNetWorthPct: number | null;
   deltaDepotCents: number | null;
   deltaDebtCents: number | null;
+  deltaCashAndSavingsCents: number | null;
+  depotReturnCents: number | null; // Δ Depot ohne Einzahlungen
+  depotReturnPct: number | null;
+  deltaDebtExclRepaymentCents: number | null;
+  organicChangeCents: number | null; // Δ Netto ohne Einzahlungen & Tilgung
+  organicChangePct: number | null;
+  organicChangeRealPct: number | null; // abzüglich 1/12 der Inflationsrate
+  fiFactor: number | null; // Nettovermögen / Ø Jahresausgaben
+  fiProgressPct: number | null;
 }
 
 export interface NetWorthReminderState {
@@ -76,12 +101,19 @@ function getBerlinTodayParts(now: Date = new Date()): {
   return { year, month, day, monthKey, daysInMonth };
 }
 
+function roundTo(value: number, digits: number): number {
+  const f = 10 ** digits;
+  return Math.round(value * f) / f;
+}
+
 /**
  * Computes derived totals (Vermögen, Schulden, Nettovermögen) and month-over-month deltas.
  * Returns rows sorted chronologically ascending by `month`.
+ * `baseline` is only used if it directly precedes the first snapshot.
  */
 export function computeNetWorthSeries(
-  snapshots: NetWorthSnapshotInput[]
+  snapshots: NetWorthSnapshotInput[],
+  baseline?: NetWorthBaseline
 ): ComputedNetWorthRow[] {
   const sorted = [...snapshots].sort((a, b) => a.month.localeCompare(b.month));
   const result: ComputedNetWorthRow[] = [];
@@ -104,7 +136,21 @@ export function computeNetWorthSeries(
       s.debtOtherCents;
     const netWorthCents = totalAssetsCents - totalDebtCents;
 
-    const prev = i > 0 ? result[i - 1] : null;
+    const cashAndSavingsCents = s.realEstateSavingsCents + liquidCashCents;
+
+    let prev: NetWorthBaseline | null = null;
+    if (i > 0) {
+      const p = result[i - 1];
+      prev = {
+        month: p.month,
+        depotCents: p.depotCents,
+        cashAndSavingsCents: p.realEstateSavingsCents + p.liquidCashCents,
+        totalDebtCents: p.totalDebtCents,
+        netWorthCents: p.netWorthCents,
+      };
+    } else if (baseline && getPreviousMonthKey(s.month) === baseline.month) {
+      prev = baseline;
+    }
     const deltaNetWorthCents = prev ? netWorthCents - prev.netWorthCents : null;
     const deltaNetWorthPct =
       prev && prev.netWorthCents !== 0
@@ -113,6 +159,29 @@ export function computeNetWorthSeries(
         : null;
     const deltaDepotCents = prev ? s.depotCents - prev.depotCents : null;
     const deltaDebtCents = prev ? totalDebtCents - prev.totalDebtCents : null;
+
+    const depotReturnCents =
+      deltaDepotCents !== null && s.depositsCents !== null
+        ? deltaDepotCents - s.depositsCents
+        : null;
+    const depotReturnPct =
+      prev && depotReturnCents !== null && prev.depotCents > 0
+        ? roundTo((depotReturnCents / prev.depotCents) * 100, 1)
+        : null;
+    const organicChangeCents =
+      deltaNetWorthCents !== null &&
+      s.depositsCents !== null &&
+      s.debtRepaymentCents !== null
+        ? deltaNetWorthCents - s.depositsCents - s.debtRepaymentCents
+        : null;
+    const organicPctRaw =
+      prev && organicChangeCents !== null && prev.netWorthCents !== 0
+        ? (organicChangeCents / Math.abs(prev.netWorthCents)) * 100
+        : null;
+    const fiFactorRaw =
+      s.avgMonthlyExpensesCents !== null && s.avgMonthlyExpensesCents > 0
+        ? netWorthCents / (s.avgMonthlyExpensesCents * 12)
+        : null;
 
     result.push({
       ...s,
@@ -124,6 +193,26 @@ export function computeNetWorthSeries(
       deltaNetWorthPct,
       deltaDebtCents,
       deltaDepotCents,
+      deltaCashAndSavingsCents: prev
+        ? cashAndSavingsCents - prev.cashAndSavingsCents
+        : null,
+      depotReturnCents,
+      depotReturnPct,
+      deltaDebtExclRepaymentCents:
+        deltaDebtCents !== null && s.debtRepaymentCents !== null
+          ? deltaDebtCents + s.debtRepaymentCents
+          : null,
+      organicChangeCents,
+      organicChangePct: organicPctRaw !== null ? roundTo(organicPctRaw, 1) : null,
+      organicChangeRealPct:
+        organicPctRaw !== null && s.inflationRateBp !== null
+          ? roundTo(organicPctRaw - s.inflationRateBp / 100 / 12, 1)
+          : null,
+      fiFactor: fiFactorRaw !== null ? roundTo(fiFactorRaw, 2) : null,
+      fiProgressPct:
+        fiFactorRaw !== null
+          ? roundTo((fiFactorRaw / FI_TARGET_FACTOR) * 100, 2)
+          : null,
     });
   }
 

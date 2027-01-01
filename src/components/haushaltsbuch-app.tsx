@@ -1255,6 +1255,8 @@ export function HaushaltsbuchApp() {
 
           {tab === "net_worth" && (
             <NetWorthPanel
+              month={month}
+              onMonthChange={setMonth}
               refreshTick={refreshTick}
               focusFormTick={netWorthFocusTick}
               onChanged={() => void fetchAll()}
