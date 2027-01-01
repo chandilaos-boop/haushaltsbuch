@@ -63,7 +63,16 @@ function formatDateDe(isoDate: string): string {
   return `${d}.${m}.${y}`;
 }
 
-function NetWorthTrendChart({ rows }: { rows: NetWorthSnapshotDTO[] }) {
+function NetWorthTrendChart({
+  rows,
+  onSelectMonth,
+}: {
+  rows: NetWorthSnapshotDTO[];
+  onSelectMonth?: (month: string) => void;
+}) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [pinnedIdx, setPinnedIdx] = useState<number | null>(null);
+
   if (rows.length === 0) {
     return (
       <p className="text-sm text-[var(--text-muted)] py-8 text-center">
@@ -71,6 +80,14 @@ function NetWorthTrendChart({ rows }: { rows: NetWorthSnapshotDTO[] }) {
       </p>
     );
   }
+
+  const activeIdx =
+    hoveredIdx !== null
+      ? Math.min(hoveredIdx, rows.length - 1)
+      : pinnedIdx !== null
+        ? Math.min(pinnedIdx, rows.length - 1)
+        : null;
+  const activeRow = activeIdx !== null ? rows[activeIdx] : null;
 
   const allValues = rows.flatMap((r) => [
     r.totalAssetsCents,
@@ -89,12 +106,12 @@ function NetWorthTrendChart({ rows }: { rows: NetWorthSnapshotDTO[] }) {
     ticks.push(v);
   }
 
-  const width = 760;
-  const height = 240;
-  const padLeft = 68;
-  const padRight = 16;
-  const padTop = 16;
-  const padBottom = 28;
+  const width = 1040;
+  const height = 250;
+  const padLeft = 72;
+  const padRight = 20;
+  const padTop = 18;
+  const padBottom = 30;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
@@ -118,127 +135,261 @@ function NetWorthTrendChart({ rows }: { rows: NetWorthSnapshotDTO[] }) {
   const baseY = toY(Math.max(0, minCents));
   const areaPath = `${netWorthPath} L ${toX(rows.length - 1).toFixed(1)} ${baseY.toFixed(1)} L ${toX(0).toFixed(1)} ${baseY.toFixed(1)} Z`;
 
-  const xLabelStep = Math.max(1, Math.ceil(rows.length / 7));
+  const xLabelStep = Math.max(1, Math.ceil(rows.length / 8));
+  const stepX = rows.length > 1 ? plotW / (rows.length - 1) : plotW;
+
+  const tooltipLeftPct =
+    activeIdx !== null ? (toX(activeIdx) / width) * 100 : 50;
 
   return (
-    <div className="w-full">
-      <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--text-muted)] mb-3">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-teal-600 dark:bg-teal-400" />
-          Nettovermögen
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/70" />
-          Vermögen gesamt
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-amber-500/80" />
-          Schulden gesamt
+    <div className="w-full space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-teal-600 dark:bg-teal-400" />
+            Nettovermögen
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/70" />
+            Vermögen gesamt
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-amber-500/80" />
+            Schulden gesamt
+          </span>
+        </div>
+        <span className="text-[11px]">
+          Punkt mit Maus anfahren oder anklicken
         </span>
       </div>
 
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-60 overflow-visible"
-        role="img"
-        aria-label="Entwicklung von Vermögen, Schulden und Nettovermögen"
+      <div
+        className="relative w-full"
+        onMouseLeave={() => setHoveredIdx(null)}
       >
-        {ticks.map((tick) => {
-          const y = toY(tick);
-          return (
-            <g key={tick}>
-              <line
-                x1={padLeft}
-                x2={width - padRight}
-                y1={y}
-                y2={y}
-                stroke="currentColor"
-                className={
-                  tick === 0
-                    ? "text-slate-300 dark:text-zinc-700"
-                    : "text-slate-200 dark:text-zinc-800"
-                }
-                strokeWidth="1"
-              />
-              <text
-                x={padLeft - 8}
-                y={y}
-                textAnchor="end"
-                dominantBaseline="middle"
-                className="fill-slate-500 dark:fill-zinc-400 text-[10px] tabular-nums"
-              >
-                {`${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 }).format(Math.round(tick / 100))} €`}
-              </text>
-            </g>
-          );
-        })}
-
-        <path d={areaPath} className="fill-teal-500/10 dark:fill-teal-400/10" />
-
-        <path
-          d={assetsPath}
-          fill="none"
-          stroke="currentColor"
-          className="text-emerald-500/70 dark:text-emerald-400/60"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-
-        <path
-          d={debtPath}
-          fill="none"
-          stroke="currentColor"
-          className="text-amber-500/80 dark:text-amber-400/70"
-          strokeWidth="1.6"
-          strokeDasharray="4 4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-
-        <path
-          d={netWorthPath}
-          fill="none"
-          stroke="currentColor"
-          className="text-teal-600 dark:text-teal-400"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-
-        {rows.map((r, i) => {
-          const cx = toX(i);
-          const cy = toY(r.netWorthCents);
-          const showLabel =
-            i === 0 || i === rows.length - 1 || i % xLabelStep === 0;
-          return (
-            <g key={r.month}>
-              <circle
-                cx={cx}
-                cy={cy}
-                r="3.2"
-                className="fill-teal-600 dark:fill-teal-400"
-              >
-                <title>
-                  {`${formatBerlinMonthLabel(r.month)} (${formatDateDe(r.recordedAt)})\nNettovermögen: ${formatCents(r.netWorthCents)}\nDepot: ${formatCents(r.depotCents)} · Immo-Spar: ${formatCents(r.realEstateSavingsCents)}\nKonten & Bargeld: ${formatCents(r.liquidCashCents)} (N26 ${formatCents(r.cashN26Cents)}, comdirect ${formatCents(r.cashComdirectCents)}, PayPal ${formatCents(r.cashPaypalCents)}, Bargeld ${formatCents(r.cashPhysicalCents)}, TR Cash ${formatCents(r.cashTradeRepublicCents)})\nSchulden: ${formatCents(r.totalDebtCents)}`}
-                </title>
-              </circle>
-              {showLabel && (
-                <text
-                  x={cx}
-                  y={height - 6}
-                  textAnchor={
-                    i === 0 ? "start" : i === rows.length - 1 ? "end" : "middle"
-                  }
-                  className="fill-slate-500 dark:fill-zinc-400 text-[10px] tabular-nums"
-                >
-                  {formatShortMonth(r.month)}
-                </text>
+        {activeRow && (
+          <div
+            className="pointer-events-none absolute top-2 z-20 w-60 rounded-xl border border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-sm p-3 shadow-lg text-xs tabular-nums transition-all duration-75"
+            style={{
+              left: `${Math.min(Math.max(tooltipLeftPct, 14), 86)}%`,
+              transform:
+                tooltipLeftPct > 68
+                  ? "translateX(-105%)"
+                  : tooltipLeftPct < 32
+                    ? "translateX(5%)"
+                    : "translateX(-50%)",
+            }}
+          >
+            <div className="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-[var(--border)]">
+              <span className="font-semibold capitalize">
+                {formatBerlinMonthLabel(activeRow.month)}
+              </span>
+              <span className="text-[10px] text-[var(--text-muted)]">
+                {formatDateDe(activeRow.recordedAt)}
+              </span>
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[var(--text-muted)]">Nettovermögen</span>
+                <span className="font-semibold text-teal-700 dark:text-teal-300">
+                  {formatCents(activeRow.netWorthCents)}
+                </span>
+              </div>
+              {activeRow.deltaNetWorthCents !== null && (
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-[var(--text-muted)]">Δ Vormonat</span>
+                  <span
+                    className={
+                      activeRow.deltaNetWorthCents >= 0
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-red-600 dark:text-red-400"
+                    }
+                  >
+                    {formatCents(activeRow.deltaNetWorthCents, "EUR", {
+                      showSign: true,
+                    })}
+                    {activeRow.deltaNetWorthPct !== null
+                      ? ` (${activeRow.deltaNetWorthPct >= 0 ? "+" : ""}${activeRow.deltaNetWorthPct.toFixed(1).replace(".", ",")} %)`
+                      : ""}
+                  </span>
+                </div>
               )}
+              <div className="flex items-center justify-between text-[11px] pt-1 border-t border-[var(--border)]">
+                <span className="text-[var(--text-muted)]">Vermögen</span>
+                <span>{formatCents(activeRow.totalAssetsCents)}</span>
+              </div>
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-[var(--text-muted)]">Schulden</span>
+                <span className="text-amber-700 dark:text-amber-300">
+                  {formatCents(activeRow.totalDebtCents)}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="w-full h-60 sm:h-64 overflow-visible select-none"
+          role="img"
+          aria-label="Entwicklung von Vermögen, Schulden und Nettovermögen"
+        >
+          {ticks.map((tick) => {
+            const y = toY(tick);
+            return (
+              <g key={tick}>
+                <line
+                  x1={padLeft}
+                  x2={width - padRight}
+                  y1={y}
+                  y2={y}
+                  stroke="currentColor"
+                  className={
+                    tick === 0
+                      ? "text-slate-300 dark:text-zinc-700"
+                      : "text-slate-200 dark:text-zinc-800"
+                  }
+                  strokeWidth="1"
+                />
+                <text
+                  x={padLeft - 8}
+                  y={y}
+                  textAnchor="end"
+                  dominantBaseline="middle"
+                  className="fill-slate-500 dark:fill-zinc-400 text-[11px] tabular-nums"
+                >
+                  {`${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 }).format(Math.round(tick / 100))} €`}
+                </text>
+              </g>
+            );
+          })}
+
+          <path d={areaPath} className="fill-teal-500/10 dark:fill-teal-400/10" />
+
+          <path
+            d={assetsPath}
+            fill="none"
+            stroke="currentColor"
+            className="text-emerald-500/70 dark:text-emerald-400/60"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          <path
+            d={debtPath}
+            fill="none"
+            stroke="currentColor"
+            className="text-amber-500/80 dark:text-amber-400/70"
+            strokeWidth="1.8"
+            strokeDasharray="4 4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          <path
+            d={netWorthPath}
+            fill="none"
+            stroke="currentColor"
+            className="text-teal-600 dark:text-teal-400"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          {/* Vertical crosshair for active month */}
+          {activeIdx !== null && activeRow && (
+            <g className="pointer-events-none">
+              <line
+                x1={toX(activeIdx)}
+                x2={toX(activeIdx)}
+                y1={padTop}
+                y2={padTop + plotH}
+                stroke="currentColor"
+                className="text-teal-600/40 dark:text-teal-400/40"
+                strokeWidth="1.2"
+                strokeDasharray="3 3"
+              />
+              <circle
+                cx={toX(activeIdx)}
+                cy={toY(activeRow.totalAssetsCents)}
+                r="4"
+                className="fill-emerald-500 stroke-[var(--surface)]"
+                strokeWidth="1.5"
+              />
+              <circle
+                cx={toX(activeIdx)}
+                cy={toY(activeRow.totalDebtCents)}
+                r="4"
+                className="fill-amber-500 stroke-[var(--surface)]"
+                strokeWidth="1.5"
+              />
             </g>
-          );
-        })}
-      </svg>
+          )}
+
+          {rows.map((r, i) => {
+            const cx = toX(i);
+            const cy = toY(r.netWorthCents);
+            const isActive = activeIdx === i;
+            const showLabel =
+              i === 0 || i === rows.length - 1 || i % xLabelStep === 0;
+            const hitWidth = Math.max(16, stepX);
+            return (
+              <g key={r.month}>
+                {isActive && (
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r="9"
+                    className="fill-teal-500/20 pointer-events-none"
+                  />
+                )}
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={isActive ? 5.5 : 3.5}
+                  className={`transition-all ${
+                    isActive
+                      ? "fill-teal-600 dark:fill-teal-300 stroke-[var(--surface)]"
+                      : "fill-teal-600 dark:fill-teal-400"
+                  }`}
+                  strokeWidth={isActive ? 2 : 0}
+                />
+                {/* Full-height hover/click target per month */}
+                <rect
+                  x={cx - hitWidth / 2}
+                  y={padTop}
+                  width={hitWidth}
+                  height={plotH}
+                  fill="transparent"
+                  className="cursor-pointer"
+                  onMouseEnter={() => setHoveredIdx(i)}
+                  onClick={() => {
+                    setPinnedIdx((prev) => (prev === i ? null : i));
+                    onSelectMonth?.(r.month);
+                  }}
+                />
+                {showLabel && (
+                  <text
+                    x={cx}
+                    y={height - 6}
+                    textAnchor={
+                      i === 0 ? "start" : i === rows.length - 1 ? "end" : "middle"
+                    }
+                    className={`text-[11px] tabular-nums pointer-events-none ${
+                      isActive
+                        ? "fill-teal-700 dark:fill-teal-300 font-semibold"
+                        : "fill-slate-500 dark:fill-zinc-400"
+                    }`}
+                  >
+                    {formatShortMonth(r.month)}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
     </div>
   );
 }
@@ -795,7 +946,10 @@ export function NetWorthPanel({
             Lade Vermögensbilanz…
           </p>
         ) : (
-          <NetWorthTrendChart rows={snapshots} />
+          <NetWorthTrendChart
+            rows={snapshots}
+            onSelectMonth={(m) => handleMonthChange(m)}
+          />
         )}
       </section>
 
