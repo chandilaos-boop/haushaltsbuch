@@ -75,10 +75,10 @@ type TabKey =
 
 const TAB_SHORTCUTS: TabKey[] = [
   "overview",
-  "yearly",
-  "recurring",
-  "net_worth",
   "transactions",
+  "recurring",
+  "yearly",
+  "net_worth",
   "review",
   "settings",
 ];
@@ -347,8 +347,9 @@ export function HaushaltsbuchApp() {
     badge?: number;
   }> = [
     { key: "overview", label: "Monat", icon: LayoutDashboard },
-    { key: "yearly", label: "Jahr", icon: CalendarRange },
+    { key: "transactions", label: "Buchungen", icon: List },
     { key: "recurring", label: "Fixkosten", icon: Repeat },
+    { key: "yearly", label: "Jahr", icon: CalendarRange },
     {
       key: "net_worth",
       label: "Vermögensbilanz",
@@ -356,7 +357,6 @@ export function HaushaltsbuchApp() {
       icon: TrendingUp,
       badge: netWorthReminder?.isDue ? 1 : undefined,
     },
-    { key: "transactions", label: "Buchungen", icon: List },
     {
       key: "review",
       label: "Prüfliste",
