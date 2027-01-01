@@ -167,7 +167,7 @@ export function suggestCategoryId(
   if (/\b(wellhub|fit\+fun|hochschulsport|freenet|telekom|vodafone|o2|fraenk|congstar|handy|domain|strato)\b/i.test(hay)) {
     return "cat_vertraege";
   }
-  if (/\b(spotify|netflix|apple\.com\/bill|icloud|openai|chatgpt|claude|anthropic|cursor|anysphere|wispr|netlify|disney|prime|youtube|audible|1password|todoist|strava|posteo|hphv|philologenverband|classroomscreen|grokbot|goodnotes)\b/i.test(hay)) {
+  if (/\b(spotify|netflix|apple\.com\/bill|icloud|openai|chatgpt|claude|anthropic|gemini|google\s+one|google\s+ai\s+pro|cursor|anysphere|wispr|netlify|disney|prime|youtube|audible|1password|todoist|strava|posteo|hphv|philologenverband|classroomscreen|grokbot|goodnotes)\b/i.test(hay)) {
     return "cat_abos";
   }
 

@@ -325,10 +325,21 @@ export async function GET(request: Request) {
   const wealthMonthTotalsCents = new Array<number>(12).fill(0);
 
   for (const b of buckets.values()) {
+    const resolvePlannedAmountForMonth = (mKey: string): number => {
+      let amount = b.latestAmountCents;
+      for (const pc of b.priceChanges) {
+        if (pc.effectiveFromMonth <= mKey) {
+          amount = pc.amountCents;
+        }
+      }
+      return amount;
+    };
+
+    const effectiveAmountForSelectedMonth = resolvePlannedAmountForMonth(month);
     const eqMonthly =
       b.currency.toUpperCase() === "EUR"
         ? monthlyEquivalentCents(
-            b.latestAmountCents,
+            effectiveAmountForSelectedMonth,
             b.recurrenceIntervalValue,
             b.recurrenceIntervalUnit
           )
@@ -343,16 +354,6 @@ export async function GET(request: Request) {
       anchorMonth
     );
     const dueInMonth = b.bookedInMonth || dueMonths.includes(selectedMonthNum);
-
-    const resolvePlannedAmountForMonth = (mKey: string): number => {
-      let amount = b.latestAmountCents;
-      for (const pc of b.priceChanges) {
-        if (pc.effectiveFromMonth <= mKey) {
-          amount = pc.amountCents;
-        }
-      }
-      return amount;
-    };
 
     const monthSchedule: RecurringMonthCellDTO[] = [];
     for (let m = 1; m <= 12; m++) {

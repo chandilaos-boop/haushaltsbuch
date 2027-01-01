@@ -80,6 +80,13 @@ export async function syncDefaultMerchantRules(
     const pat = seed.matchPattern.trim().toLowerCase();
     const existing = existingByPattern.get(pat);
 
+      const seedPriceChanges =
+        seed.priceChanges && seed.priceChanges.length > 0
+          ? [...seed.priceChanges].sort((a, b) =>
+              a.effectiveFromMonth.localeCompare(b.effectiveFromMonth)
+            )
+          : null;
+
       if (!existing) {
         await db
           .insert(merchantRules)
@@ -93,12 +100,16 @@ export async function syncDefaultMerchantRules(
             recurrenceIntervalValue: seed.recurrenceIntervalValue,
             recurrenceIntervalUnit: seed.recurrenceIntervalUnit,
             activeUntilMonth: seed.activeUntilMonth ?? null,
+            priceChanges: seedPriceChanges ?? [],
           })
           .onConflictDoNothing();
         insertedRulesCount++;
       } else {
         const seedActiveUntil = seed.activeUntilMonth ?? null;
         const seedAccountId = seed.accountId ?? null;
+        const needsPriceChangesUpdate = Boolean(
+          seedPriceChanges && (existing.priceChanges?.length ?? 0) === 0
+        );
         const needsUpdate =
           existing.normalizedMerchant !== seed.normalizedMerchant ||
           existing.categoryId !== seed.categoryId ||
@@ -106,7 +117,8 @@ export async function syncDefaultMerchantRules(
           existing.isRecurring !== seed.isRecurring ||
           existing.recurrenceIntervalValue !== seed.recurrenceIntervalValue ||
           existing.recurrenceIntervalUnit !== seed.recurrenceIntervalUnit ||
-          (seedActiveUntil !== null && existing.activeUntilMonth !== seedActiveUntil);
+          (seedActiveUntil !== null && existing.activeUntilMonth !== seedActiveUntil) ||
+          needsPriceChangesUpdate;
 
         if (needsUpdate) {
           await db
@@ -120,6 +132,9 @@ export async function syncDefaultMerchantRules(
               recurrenceIntervalUnit: seed.recurrenceIntervalUnit,
               ...(seedActiveUntil !== null
                 ? { activeUntilMonth: seedActiveUntil }
+                : {}),
+              ...(needsPriceChangesUpdate && seedPriceChanges
+                ? { priceChanges: seedPriceChanges }
                 : {}),
               updatedAt: new Date(),
             })

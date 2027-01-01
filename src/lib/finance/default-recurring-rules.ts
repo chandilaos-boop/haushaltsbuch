@@ -15,9 +15,11 @@ export interface DefaultMerchantRuleSeed {
   defaultAmountCents?: number;
   /** Optional inclusive end month (YYYY-MM), e.g. "2027-01" for a canceled contract. History stays intact. */
   activeUntilMonth?: string | null;
+  /** Optional scheduled price changes for future months (effectiveFromMonth YYYY-MM). */
+  priceChanges?: Array<{ effectiveFromMonth: string; amountCents: number }>;
 }
 
-export const DEFAULT_RULES_VERSION = 11;
+export const DEFAULT_RULES_VERSION = 12;
 
 export const FIXED_COST_CATEGORY_IDS = [
   "cat_wohnen",
@@ -252,6 +254,39 @@ export const DEFAULT_MERCHANT_RULES: DefaultMerchantRuleSeed[] = [
     isRecurring: true,
     recurrenceIntervalValue: 1,
     recurrenceIntervalUnit: "months",
+  },
+  {
+    matchPattern: "gemini",
+    normalizedMerchant: "Gemini",
+    categoryId: "cat_abos",
+    accountId: "acc_paypal",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "months",
+    defaultAmountCents: 549,
+    priceChanges: [{ effectiveFromMonth: "2027-02", amountCents: 2199 }],
+  },
+  {
+    matchPattern: "google one",
+    normalizedMerchant: "Gemini",
+    categoryId: "cat_abos",
+    accountId: "acc_paypal",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "months",
+    defaultAmountCents: 549,
+    priceChanges: [{ effectiveFromMonth: "2027-02", amountCents: 2199 }],
+  },
+  {
+    matchPattern: "google ai pro",
+    normalizedMerchant: "Gemini",
+    categoryId: "cat_abos",
+    accountId: "acc_paypal",
+    isRecurring: true,
+    recurrenceIntervalValue: 1,
+    recurrenceIntervalUnit: "months",
+    defaultAmountCents: 549,
+    priceChanges: [{ effectiveFromMonth: "2027-02", amountCents: 2199 }],
   },
   {
     matchPattern: "cursor",

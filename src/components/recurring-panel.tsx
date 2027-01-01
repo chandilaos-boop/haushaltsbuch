@@ -113,6 +113,16 @@ function compactEuro(cents: number): string {
     : `${val.toFixed(2).replace(".", ",")} €`;
 }
 
+function getSelectedMonthAmount(
+  item: RecurringItemDTO,
+  selectedMonthNum: number
+): number {
+  if (item.bookedInMonth) return item.monthAmountCents;
+  const cell = item.monthSchedule[selectedMonthNum - 1];
+  if (cell && cell.amountCents > 0) return cell.amountCents;
+  return item.latestAmountCents;
+}
+
 export function RecurringPanel({
   month,
   refreshTick,
@@ -360,13 +370,15 @@ export function RecurringPanel({
   );
   const monthLabel = formatBerlinMonthLabel(month);
 
+  const selectedMonthNum = data?.selectedMonthNum ?? Number(month.split("-")[1]);
+
   // Flat list of ONLY Fixkosten due in the selected month
   const dueFixedItems = (data?.groups ?? [])
     .flatMap((g) => g.items)
     .filter((item) => item.dueInMonth)
     .sort((a, b) => {
-      const amtA = a.bookedInMonth ? a.monthAmountCents : a.latestAmountCents;
-      const amtB = b.bookedInMonth ? b.monthAmountCents : b.latestAmountCents;
+      const amtA = getSelectedMonthAmount(a, selectedMonthNum);
+      const amtB = getSelectedMonthAmount(b, selectedMonthNum);
       return amtB - amtA || a.merchant.localeCompare(b.merchant, "de");
     });
 
@@ -374,10 +386,19 @@ export function RecurringPanel({
     .flatMap((g) => g.items)
     .filter((item) => item.dueInMonth)
     .sort((a, b) => {
-      const amtA = a.bookedInMonth ? a.monthAmountCents : a.latestAmountCents;
-      const amtB = b.bookedInMonth ? b.monthAmountCents : b.latestAmountCents;
+      const amtA = getSelectedMonthAmount(a, selectedMonthNum);
+      const amtB = getSelectedMonthAmount(b, selectedMonthNum);
       return amtB - amtA || a.merchant.localeCompare(b.merchant, "de");
     });
+
+  const fixedPlanYearlyCents = (data?.fixedMonthTotalsCents ?? []).reduce(
+    (sum, c) => sum + c,
+    0
+  );
+  const wealthPlanYearlyCents = (data?.wealthMonthTotalsCents ?? []).reduce(
+    (sum, c) => sum + c,
+    0
+  );
 
   const selectableCategories = (data?.categories ?? []).filter(
     (c) =>
@@ -713,10 +734,10 @@ export function RecurringPanel({
                       </td>
                     ))}
                     <td className="py-3 px-3 text-right whitespace-nowrap">
-                      {formatCents(data.totals.fixedYearlyCents)}
+                      {formatCents(fixedPlanYearlyCents)}
                     </td>
                     <td className="py-3 px-3 text-right whitespace-nowrap text-[var(--text-muted)]">
-                      {formatCents(Math.round(data.totals.fixedYearlyCents / 12))}
+                      {formatCents(Math.round(fixedPlanYearlyCents / 12))}
                     </td>
                   </tr>
                   {data.wealthGroups.map((group) =>
@@ -753,10 +774,10 @@ export function RecurringPanel({
                         </td>
                       ))}
                       <td className="py-3 px-3 text-right whitespace-nowrap text-sky-700 dark:text-sky-300">
-                        {formatCents(data.totals.wealthYearlyCents)}
+                        {formatCents(wealthPlanYearlyCents)}
                       </td>
                       <td className="py-3 px-3 text-right whitespace-nowrap text-sky-700/80 dark:text-sky-300/80">
-                        {formatCents(Math.round(data.totals.wealthYearlyCents / 12))}
+                        {formatCents(Math.round(wealthPlanYearlyCents / 12))}
                       </td>
                     </tr>
                   )}
@@ -795,9 +816,10 @@ export function RecurringPanel({
                       const accName = item.accountId
                         ? accountMap.get(item.accountId)
                         : undefined;
-                      const displayAmount = item.bookedInMonth
-                        ? item.monthAmountCents
-                        : item.latestAmountCents;
+                      const displayAmount = getSelectedMonthAmount(
+                        item,
+                        selectedMonthNum
+                      );
 
                       return (
                         <div
@@ -839,6 +861,17 @@ export function RecurringPanel({
                                     Endet {item.activeUntilMonth}
                                   </span>
                                 )}
+                                {item.priceChanges
+                                  .filter((pc) => pc.effectiveFromMonth > month)
+                                  .map((pc) => (
+                                    <span
+                                      key={pc.effectiveFromMonth}
+                                      className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-sky-500/10 text-sky-700 dark:text-sky-300 tabular-nums"
+                                    >
+                                      ab {pc.effectiveFromMonth}:{" "}
+                                      {formatCents(pc.amountCents, item.currency)}
+                                    </span>
+                                  ))}
                                 {item.bookedInMonth ? (
                                   <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
                                     <CheckCircle2 className="h-2.5 w-2.5" />
@@ -918,9 +951,10 @@ export function RecurringPanel({
                       const accName = item.accountId
                         ? accountMap.get(item.accountId)
                         : undefined;
-                      const displayAmount = item.bookedInMonth
-                        ? item.monthAmountCents
-                        : item.latestAmountCents;
+                      const displayAmount = getSelectedMonthAmount(
+                        item,
+                        selectedMonthNum
+                      );
                       return (
                         <div
                           key={item.key}

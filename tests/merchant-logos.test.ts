@@ -34,6 +34,10 @@ describe("Händler-Logo-Zuordnung", () => {
     expect(resolveMerchantBrand("Cursor")?.customIcon).toBe("cursor");
     expect(resolveMerchantBrand("Grokbot")?.customIcon).toBe("grokbot");
     expect(resolveMerchantBrand("Claude")?.customIcon).toBe("claude");
+    expect(resolveMerchantBrand("Gemini")?.customIcon).toBe("gemini");
+    expect(resolveMerchantBrand("Google One")?.customIcon).toBe("gemini");
+    expect(resolveMerchantBrand("Google AI Pro")?.customIcon).toBe("gemini");
+    expect(resolveMerchantBrand("Google")?.domain).toBe("google.com");
     expect(resolveMerchantBrand("YouTube Premium")?.customIcon).toBe("youtube");
     expect(resolveMerchantBrand("Amazon Prime")?.customIcon).toBe("amazon-prime");
     expect(resolveMerchantBrand("DartsOn")?.customIcon).toBe("dartson");

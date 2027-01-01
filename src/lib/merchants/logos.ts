@@ -9,6 +9,7 @@ export type CustomLogoId =
   | "kassel-huskies"
   | "cursor"
   | "claude"
+  | "gemini"
   | "amazon-prime"
   | "youtube"
   | "studierendenwerk-kassel"
@@ -35,6 +36,7 @@ export const CUSTOM_LOGO_PATHS: Record<
   cursor: { src: "/logos/cursor.png", fit: "contain" },
   grokbot: { src: "/logos/grokbot.png", fit: "cover" },
   claude: { src: "/logos/claude.png", fit: "contain" },
+  gemini: { src: "/logos/gemini.svg", fit: "cover" },
   "amazon-prime": { src: "/logos/amazon-prime.svg", fit: "cover" },
   youtube: { src: "/logos/youtube.svg", fit: "cover" },
   "studierendenwerk-kassel": {
@@ -132,6 +134,7 @@ const BRAND_RULES: BrandRule[] = [
   // --- Tech, Cloud, KI & Abos ---
   { brand: "Apple", domain: "apple.com", patterns: ["apple", "itunes", "app store", "icloud"] },
   { brand: "YouTube", customIcon: "youtube", patterns: ["youtube", "youtube premium", "youtube music"], bgColor: "#ffffff" },
+  { brand: "Gemini", customIcon: "gemini", patterns: ["gemini", "google ai pro", "google one"], bgColor: "#ffffff" },
   { brand: "Google", domain: "google.com", patterns: ["google", "g.co"] },
   { brand: "Microsoft", domain: "microsoft.com", patterns: ["microsoft", "xbox", "office 365", "msft"] },
   { brand: "OpenAI", domain: "openai.com", patterns: ["openai", "chatgpt"] },
