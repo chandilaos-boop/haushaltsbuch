@@ -26,9 +26,12 @@ function centsToInput(cents: number): string {
   return (cents / 100).toFixed(2).replace(".", ",");
 }
 
-function parseOptionalEuroToCents(raw: string): number | null {
+function parseOptionalEuroToCents(
+  raw: string,
+  emptyFallbackCents = 0
+): number | null {
   const trimmed = raw.trim();
-  if (!trimmed) return 0;
+  if (!trimmed) return emptyFallbackCents;
   const parsed = parseUserAmountToCents(trimmed);
   if (parsed === null || parsed < 0) return null;
   return parsed;
@@ -341,9 +344,19 @@ export function NetWorthPanel({
       setData(payload);
 
       if (!initializedMonth) {
+        const currentMonthKey = getCurrentBerlinMonthKey();
+        const latestExisting =
+          payload.snapshots.length > 0
+            ? payload.snapshots[payload.snapshots.length - 1]
+            : null;
+        const hasCurrentMonth = payload.snapshots.some(
+          (s) => s.month === currentMonthKey
+        );
         const target = payload.reminder.isDue
           ? payload.reminder.targetMonth
-          : getCurrentBerlinMonthKey();
+          : hasCurrentMonth || !latestExisting
+            ? currentMonthKey
+            : latestExisting.month;
         setFormMonth(target);
         populateFieldsFromSnapshot(
           payload.snapshots.find((s) => s.month === target)
@@ -377,6 +390,10 @@ export function NetWorthPanel({
 
   const snapshots = data?.snapshots ?? [];
   const latest = snapshots.length > 0 ? snapshots[snapshots.length - 1] : null;
+  const currentSnapshot = useMemo(
+    () => snapshots.find((s) => s.month === formMonth) ?? null,
+    [snapshots, formMonth]
+  );
   const reverseSnapshots = useMemo(
     () => [...snapshots].reverse(),
     [snapshots]
@@ -411,17 +428,57 @@ export function NetWorthPanel({
   }
 
   const livePreview = useMemo(() => {
-    const depot = parseOptionalEuroToCents(depotInput) ?? 0;
-    const realEstate = parseOptionalEuroToCents(realEstateInput) ?? 0;
-    const cashTr = parseOptionalEuroToCents(cashTrInput) ?? 0;
-    const cashN26 = parseOptionalEuroToCents(cashN26Input) ?? 0;
-    const cashComdirect = parseOptionalEuroToCents(cashComdirectInput) ?? 0;
-    const cashPaypal = parseOptionalEuroToCents(cashPaypalInput) ?? 0;
-    const cashPhysical = parseOptionalEuroToCents(cashPhysicalInput) ?? 0;
-    const kfw = parseOptionalEuroToCents(kfwInput) ?? 0;
-    const stud = parseOptionalEuroToCents(studierendenwerkInput) ?? 0;
-    const bafoeg = parseOptionalEuroToCents(bafoegInput) ?? 0;
-    const otherDebt = parseOptionalEuroToCents(debtOtherInput) ?? 0;
+    const depot =
+      parseOptionalEuroToCents(depotInput, currentSnapshot?.depotCents ?? 0) ??
+      0;
+    const realEstate =
+      parseOptionalEuroToCents(
+        realEstateInput,
+        currentSnapshot?.realEstateSavingsCents ?? 0
+      ) ?? 0;
+    const cashTr =
+      parseOptionalEuroToCents(
+        cashTrInput,
+        currentSnapshot?.cashTradeRepublicCents ?? 0
+      ) ?? 0;
+    const cashN26 =
+      parseOptionalEuroToCents(
+        cashN26Input,
+        currentSnapshot?.cashN26Cents ?? 0
+      ) ?? 0;
+    const cashComdirect =
+      parseOptionalEuroToCents(
+        cashComdirectInput,
+        currentSnapshot?.cashComdirectCents ?? 0
+      ) ?? 0;
+    const cashPaypal =
+      parseOptionalEuroToCents(
+        cashPaypalInput,
+        currentSnapshot?.cashPaypalCents ?? 0
+      ) ?? 0;
+    const cashPhysical =
+      parseOptionalEuroToCents(
+        cashPhysicalInput,
+        currentSnapshot?.cashPhysicalCents ?? 0
+      ) ?? 0;
+    const kfw =
+      parseOptionalEuroToCents(kfwInput, currentSnapshot?.debtKfwCents ?? 0) ??
+      0;
+    const stud =
+      parseOptionalEuroToCents(
+        studierendenwerkInput,
+        currentSnapshot?.debtStudierendenwerkCents ?? 0
+      ) ?? 0;
+    const bafoeg =
+      parseOptionalEuroToCents(
+        bafoegInput,
+        currentSnapshot?.debtBafoegCents ?? 0
+      ) ?? 0;
+    const otherDebt =
+      parseOptionalEuroToCents(
+        debtOtherInput,
+        currentSnapshot?.debtOtherCents ?? 0
+      ) ?? 0;
 
     const liquid =
       cashTr + cashN26 + cashComdirect + cashPaypal + cashPhysical;
@@ -429,6 +486,7 @@ export function NetWorthPanel({
     const debt = kfw + stud + bafoeg + otherDebt;
     return { assets, liquid, debt, netWorth: assets - debt };
   }, [
+    currentSnapshot,
     depotInput,
     realEstateInput,
     cashTrInput,
@@ -452,19 +510,50 @@ export function NetWorthPanel({
       return;
     }
 
-    const depotCents = parseOptionalEuroToCents(depotInput);
-    const realEstateSavingsCents = parseOptionalEuroToCents(realEstateInput);
-    const cashTradeRepublicCents = parseOptionalEuroToCents(cashTrInput);
-    const cashN26Cents = parseOptionalEuroToCents(cashN26Input);
-    const cashComdirectCents = parseOptionalEuroToCents(cashComdirectInput);
-    const cashPaypalCents = parseOptionalEuroToCents(cashPaypalInput);
-    const cashPhysicalCents = parseOptionalEuroToCents(cashPhysicalInput);
-    const debtKfwCents = parseOptionalEuroToCents(kfwInput);
-    const debtStudierendenwerkCents = parseOptionalEuroToCents(
-      studierendenwerkInput
+    const depotCents = parseOptionalEuroToCents(
+      depotInput,
+      currentSnapshot?.depotCents ?? 0
     );
-    const debtBafoegCents = parseOptionalEuroToCents(bafoegInput);
-    const debtOtherCents = parseOptionalEuroToCents(debtOtherInput);
+    const realEstateSavingsCents = parseOptionalEuroToCents(
+      realEstateInput,
+      currentSnapshot?.realEstateSavingsCents ?? 0
+    );
+    const cashTradeRepublicCents = parseOptionalEuroToCents(
+      cashTrInput,
+      currentSnapshot?.cashTradeRepublicCents ?? 0
+    );
+    const cashN26Cents = parseOptionalEuroToCents(
+      cashN26Input,
+      currentSnapshot?.cashN26Cents ?? 0
+    );
+    const cashComdirectCents = parseOptionalEuroToCents(
+      cashComdirectInput,
+      currentSnapshot?.cashComdirectCents ?? 0
+    );
+    const cashPaypalCents = parseOptionalEuroToCents(
+      cashPaypalInput,
+      currentSnapshot?.cashPaypalCents ?? 0
+    );
+    const cashPhysicalCents = parseOptionalEuroToCents(
+      cashPhysicalInput,
+      currentSnapshot?.cashPhysicalCents ?? 0
+    );
+    const debtKfwCents = parseOptionalEuroToCents(
+      kfwInput,
+      currentSnapshot?.debtKfwCents ?? 0
+    );
+    const debtStudierendenwerkCents = parseOptionalEuroToCents(
+      studierendenwerkInput,
+      currentSnapshot?.debtStudierendenwerkCents ?? 0
+    );
+    const debtBafoegCents = parseOptionalEuroToCents(
+      bafoegInput,
+      currentSnapshot?.debtBafoegCents ?? 0
+    );
+    const debtOtherCents = parseOptionalEuroToCents(
+      debtOtherInput,
+      currentSnapshot?.debtOtherCents ?? 0
+    );
 
     if (
       depotCents === null ||
@@ -733,7 +822,16 @@ export function NetWorthPanel({
               Manuelle Erfassung zum Monatsende.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {!editingExisting && latest && (
+              <button
+                type="button"
+                onClick={() => populateFieldsFromSnapshot(latest)}
+                className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--surface-muted)]"
+              >
+                Werte aus {formatShortMonth(latest.month)} übernehmen
+              </button>
+            )}
             <label className="text-xs text-[var(--text-muted)]">Monat</label>
             <input
               type="month"
