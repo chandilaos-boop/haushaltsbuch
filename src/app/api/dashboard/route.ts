@@ -6,10 +6,12 @@ import {
   budgets,
   categories,
   importRuns,
+  netWorthSnapshots,
   rawNotifications,
   transactions,
 } from "@/db/schema";
 import { requireOwnerSession } from "@/lib/auth";
+import { getNetWorthReminderState } from "@/lib/finance/net-worth";
 import { computeMonthlySummary } from "@/lib/finance/summary";
 import {
   getBerlinMonthRange,
@@ -35,31 +37,39 @@ export async function GET(request: Request) {
 
   const db = await getDb();
 
-  const [monthTxs, allCategories, allAccounts, budgetRows, latestRuns, openRawReviews] =
-    await Promise.all([
-      db
-        .select()
-        .from(transactions)
-        .where(
-          and(
-            gte(transactions.occurredAt, range.startUtc),
-            lt(transactions.occurredAt, range.endUtc)
-          )
+  const [
+    monthTxs,
+    allCategories,
+    allAccounts,
+    budgetRows,
+    latestRuns,
+    openRawReviews,
+    netWorthMonths,
+  ] = await Promise.all([
+    db
+      .select()
+      .from(transactions)
+      .where(
+        and(
+          gte(transactions.occurredAt, range.startUtc),
+          lt(transactions.occurredAt, range.endUtc)
         )
-        .orderBy(desc(transactions.occurredAt)),
-      db.select().from(categories).orderBy(categories.sortOrder),
-      db.select().from(accounts),
-      db.select().from(budgets).where(eq(budgets.month, month)).limit(1),
-      db
-        .select()
-        .from(importRuns)
-        .orderBy(desc(importRuns.startedAt))
-        .limit(5),
-      db
-        .select({ id: rawNotifications.id })
-        .from(rawNotifications)
-        .where(eq(rawNotifications.parserStatus, "needs_review")),
-    ]);
+      )
+      .orderBy(desc(transactions.occurredAt)),
+    db.select().from(categories).orderBy(categories.sortOrder),
+    db.select().from(accounts),
+    db.select().from(budgets).where(eq(budgets.month, month)).limit(1),
+    db
+      .select()
+      .from(importRuns)
+      .orderBy(desc(importRuns.startedAt))
+      .limit(5),
+    db
+      .select({ id: rawNotifications.id })
+      .from(rawNotifications)
+      .where(eq(rawNotifications.parserStatus, "needs_review")),
+    db.select({ month: netWorthSnapshots.month }).from(netWorthSnapshots),
+  ]);
 
   const budgetCents = budgetRows[0]?.amountCents ?? null;
   const summary = computeMonthlySummary({
@@ -70,6 +80,9 @@ export async function GET(request: Request) {
   });
 
   const latestSync = latestRuns[0] ?? null;
+  const netWorthReminder = getNetWorthReminderState(
+    netWorthMonths.map((r) => r.month)
+  );
 
   return NextResponse.json({
     summary,
@@ -78,5 +91,6 @@ export async function GET(request: Request) {
     recentImportRuns: latestRuns,
     categories: allCategories,
     accounts: allAccounts,
+    netWorthReminder,
   });
 }

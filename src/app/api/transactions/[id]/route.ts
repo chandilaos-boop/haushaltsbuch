@@ -27,6 +27,7 @@ const updateTxSchema = z.object({
     .nullable()
     .optional(),
   saveMerchantRule: z.boolean().optional(),
+  applyRuleToExisting: z.boolean().optional(),
 });
 
 export async function PATCH(
@@ -148,7 +149,7 @@ export async function PATCH(
         matchPattern: pattern,
         normalizedMerchant: updated.merchant.trim(),
         categoryId: updated.categoryId ?? null,
-        accountId: updated.accountId ?? null,
+        accountId: null,
         isRecurring: updated.isRecurring,
         recurrenceIntervalValue: updated.recurrenceIntervalValue,
         recurrenceIntervalUnit: updated.recurrenceIntervalUnit,
@@ -158,13 +159,33 @@ export async function PATCH(
         set: {
           normalizedMerchant: updated.merchant.trim(),
           categoryId: updated.categoryId ?? null,
-          accountId: updated.accountId ?? null,
+          accountId: null,
           isRecurring: updated.isRecurring,
           recurrenceIntervalValue: updated.recurrenceIntervalValue,
           recurrenceIntervalUnit: updated.recurrenceIntervalUnit,
           updatedAt: new Date(),
         },
       });
+
+    if (parsed.data.applyRuleToExisting !== false) {
+      const allTxs = await db.select().from(transactions);
+      for (const tx of allTxs) {
+        if (tx.id === updated.id) continue;
+        const hay = `${tx.merchant} ${tx.note}`.toLowerCase();
+        if (hay.includes(pattern)) {
+          await db
+            .update(transactions)
+            .set({
+              categoryId: updated.categoryId ?? tx.categoryId,
+              isRecurring: updated.isRecurring,
+              recurrenceIntervalValue: updated.recurrenceIntervalValue,
+              recurrenceIntervalUnit: updated.recurrenceIntervalUnit,
+              updatedAt: new Date(),
+            })
+            .where(eq(transactions.id, tx.id));
+        }
+      }
+    }
   }
 
   return NextResponse.json({ transaction: updated });

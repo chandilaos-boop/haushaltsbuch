@@ -141,4 +141,23 @@ ALTER TABLE "merchant_rules" ADD COLUMN IF NOT EXISTS "active_until_month" text;
 
 -- Migration 0004: Geplante Preisänderungen (price_changes) ab einem bestimmten Monat
 ALTER TABLE "merchant_rules" ADD COLUMN IF NOT EXISTS "price_changes" jsonb DEFAULT '[]'::jsonb NOT NULL;
+
+-- Migration 0005: Vermögensbilanz (monatliche Stände für Depot, Immobiliensparkonto & Schulden)
+CREATE TABLE IF NOT EXISTS "net_worth_snapshots" (
+  "id" text PRIMARY KEY NOT NULL,
+  "month" text NOT NULL,
+  "recorded_at" text NOT NULL,
+  "depot_cents" integer DEFAULT 0 NOT NULL,
+  "real_estate_savings_cents" integer DEFAULT 0 NOT NULL,
+  "cash_other_cents" integer DEFAULT 0 NOT NULL,
+  "debt_kfw_cents" integer DEFAULT 0 NOT NULL,
+  "debt_studierendenwerk_cents" integer DEFAULT 0 NOT NULL,
+  "debt_bafoeg_cents" integer DEFAULT 0 NOT NULL,
+  "debt_other_cents" integer DEFAULT 0 NOT NULL,
+  "note" text DEFAULT '' NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "net_worth_snapshots_month_uidx" ON "net_worth_snapshots" ("month");
 `;

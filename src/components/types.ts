@@ -1,4 +1,8 @@
 import type { MonthlySummary } from "@/lib/finance/summary";
+import type {
+  ComputedNetWorthRow,
+  NetWorthReminderState,
+} from "@/lib/finance/net-worth";
 import type { TransactionType } from "@/lib/finance/transaction-types";
 
 export interface CategoryDTO {
@@ -125,6 +129,13 @@ export interface RawNotificationDTO {
   } | null;
 }
 
+export type NetWorthSnapshotDTO = ComputedNetWorthRow;
+
+export interface NetWorthPayload {
+  snapshots: NetWorthSnapshotDTO[];
+  reminder: NetWorthReminderState;
+}
+
 export interface DashboardPayload {
   summary: MonthlySummary;
   openRawReviewCount: number;
@@ -132,4 +143,5 @@ export interface DashboardPayload {
   recentImportRuns: ImportRunDTO[];
   categories: CategoryDTO[];
   accounts: AccountDTO[];
+  netWorthReminder?: NetWorthReminderState;
 }

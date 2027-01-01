@@ -41,11 +41,13 @@ async function ensurePostgresSchemaAndSeeds(pool: Pool, db: AppDatabase): Promis
     has_receipts: boolean;
     has_active_until: boolean;
     has_price_changes: boolean;
+    has_net_worth_snapshots: boolean;
   }>(`
     SELECT
       to_regclass('public.accounts') IS NOT NULL AS has_accounts,
       to_regclass('public.merchant_rules') IS NOT NULL AS has_merchant_rules,
       to_regclass('public.transaction_receipts') IS NOT NULL AS has_receipts,
+      to_regclass('public.net_worth_snapshots') IS NOT NULL AS has_net_worth_snapshots,
       EXISTS (
         SELECT 1
         FROM information_schema.columns
@@ -76,7 +78,8 @@ async function ensurePostgresSchemaAndSeeds(pool: Pool, db: AppDatabase): Promis
       row?.has_recurring &&
       row?.has_receipts &&
       row?.has_active_until &&
-      row?.has_price_changes
+      row?.has_price_changes &&
+      row?.has_net_worth_snapshots
   );
 
   if (!schemaReady) {
@@ -98,13 +101,17 @@ async function ensurePostgresSchemaAndSeeds(pool: Pool, db: AppDatabase): Promis
     return;
   }
 
-  // Sync default accounts & categories if any default is missing or outdated
-  const [existingAccounts, existingCategories] = await Promise.all([
-    pool.query<{ id: string }>(`SELECT id FROM accounts`),
-    pool.query<{ id: string; name: string; kind: string }>(
-      `SELECT id, name, kind FROM categories`
-    ),
-  ]);
+  // Sync default accounts, categories & initial net-worth history if missing
+  const [existingAccounts, existingCategories, netWorthCount] =
+    await Promise.all([
+      pool.query<{ id: string }>(`SELECT id FROM accounts`),
+      pool.query<{ id: string; name: string; kind: string }>(
+        `SELECT id, name, kind FROM categories`
+      ),
+      pool.query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM net_worth_snapshots`
+      ),
+    ]);
   const accIds = new Set(existingAccounts.rows.map((r) => r.id));
   const catById = new Map(existingCategories.rows.map((r) => [r.id, r]));
 
@@ -113,7 +120,8 @@ async function ensurePostgresSchemaAndSeeds(pool: Pool, db: AppDatabase): Promis
     DEFAULT_CATEGORIES.some((c) => {
       const found = catById.get(c.id);
       return !found || found.name !== c.name || found.kind !== c.kind;
-    });
+    }) ||
+    (netWorthCount.rows[0]?.cnt ?? 0) === 0;
 
   if (needsSeed) {
     await seedDefaults(db);

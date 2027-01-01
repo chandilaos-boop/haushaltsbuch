@@ -1,6 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import type { AppDatabase } from "./client";
-import { accounts, categories, merchantRules, transactions } from "./schema";
+import {
+  accounts,
+  categories,
+  merchantRules,
+  netWorthSnapshots,
+  transactions,
+} from "./schema";
+import { HISTORICAL_NET_WORTH_SNAPSHOTS } from "@/lib/finance/net-worth-history";
 
 export const DEFAULT_ACCOUNTS = [
   { id: "acc_n26", name: "N26", provider: "n26", currency: "EUR" },
@@ -384,6 +391,33 @@ export async function seedDefaults(db: AppDatabase): Promise<void> {
         .update(transactions)
         .set(updates)
         .where(eq(transactions.id, tx.id));
+    }
+  }
+
+  // Seed historical net-worth snapshots only if table is still empty
+  const existingNetWorth = await db
+    .select({ id: netWorthSnapshots.id })
+    .from(netWorthSnapshots)
+    .limit(1);
+
+  if (existingNetWorth.length === 0) {
+    for (const snap of HISTORICAL_NET_WORTH_SNAPSHOTS) {
+      await db
+        .insert(netWorthSnapshots)
+        .values({
+          id: `nw_${snap.month}`,
+          month: snap.month,
+          recordedAt: snap.recordedAt,
+          depotCents: snap.depotCents,
+          realEstateSavingsCents: snap.realEstateSavingsCents,
+          cashOtherCents: snap.cashOtherCents,
+          debtKfwCents: snap.debtKfwCents,
+          debtStudierendenwerkCents: snap.debtStudierendenwerkCents,
+          debtBafoegCents: snap.debtBafoegCents,
+          debtOtherCents: snap.debtOtherCents,
+          note: snap.note,
+        })
+        .onConflictDoNothing();
     }
   }
 }

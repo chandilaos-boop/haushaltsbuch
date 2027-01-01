@@ -3,10 +3,16 @@ import ExcelJS from "exceljs";
 import { createDatabase, type AppDatabase } from "@/db/client";
 import { rawNotifications, transactions } from "@/db/schema";
 import {
+  cleanupExcelImportTransactions,
   generateExcelTemplateBuffer,
   importExcelWorkbook,
   inspectExcelWorkbook,
+  previewExcelImportCleanup,
 } from "@/lib/importer/excel-importer";
+import {
+  formatRecurrenceLabel,
+  matchRecurrencePresetId,
+} from "@/lib/finance/merchant-rules";
 import { generateExcelExportBuffer } from "@/lib/export/excel-exporter";
 import { accounts, budgets, categories } from "@/db/schema";
 
@@ -141,5 +147,86 @@ describe("Excel-Import (.xlsx) für Jahresdaten", () => {
 
     const details = wb.getWorksheet("Einzelbuchungen 2026")!;
     expect(details.rowCount).toBe(5); // 1 Header + 4 Buchungen
+  });
+
+  it("filtert beim Excel-Import Monate nach maxMonth und räumt Excel-Doppelbuchungen gezielt auf ohne Kontobuchungen zu löschen", async () => {
+    const wb = new ExcelJS.Workbook();
+    const sheet = wb.addWorksheet("Haushaltsbuch");
+    sheet.addRow([
+      "Posten",
+      new Date(Date.UTC(2026, 10, 1)), // Nov 2026
+      new Date(Date.UTC(2026, 11, 1)), // Dez 2026
+      new Date(Date.UTC(2027, 0, 1)),  // Jan 2027
+    ]);
+    sheet.addRow(["Fixkosten"]);
+    sheet.addRow(["Abos"]);
+    sheet.addRow(["Claude", 22, 22, 22]);
+    sheet.addRow(["Todoist", 7, 7, 7]);
+
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+
+    // 1. Import with maxMonth = 2026-12 skips Jan 2027
+    const res = await importExcelWorkbook(db, {
+      buffer: buf,
+      maxMonth: "2026-12",
+    });
+    expect(res.importedRows).toBe(4); // Nov + Dez (2 items each)
+    expect(res.skippedFiltered).toBe(2); // Jan 2027 skipped
+
+    // Add a real N26 bank transaction in December 2026
+    await db.insert(transactions).values({
+      id: "tx_n26_real",
+      occurredAt: new Date("2026-12-15T12:00:00Z"),
+      amountCents: 2200,
+      currency: "EUR",
+      type: "expense",
+      merchant: "ANTHROPIC IRELAND",
+      note: "N26 Abbuchung",
+      categoryId: "cat_abos",
+      accountId: "acc_n26",
+      status: "confirmed",
+      isManual: false,
+      manualOverrideFields: [],
+      isRecurring: true,
+      recurrenceIntervalValue: 1,
+      recurrenceIntervalUnit: "months",
+      isDemo: false,
+    });
+
+    // 2. Preview cleanup for 2026-12
+    const preview = await previewExcelImportCleanup(db, {
+      month: "2026-12",
+      scope: "month",
+    });
+    expect(preview.excelTransactionCount).toBe(2);
+    expect(preview.otherTransactionCount).toBe(1);
+
+    // 3. Execute cleanup for 2026-12
+    const cleaned = await cleanupExcelImportTransactions(db, {
+      month: "2026-12",
+      scope: "month",
+    });
+    expect(cleaned.deletedTransactions).toBe(2);
+    expect(cleaned.otherTransactionCount).toBe(1);
+
+    // Verify Nov Excel transactions AND Dec N26 transaction remain untouched
+    const remaining = await db.select().from(transactions);
+    expect(remaining).toHaveLength(3);
+    expect(remaining.some((t) => t.id === "tx_n26_real")).toBe(true);
+    expect(
+      remaining.filter((t) => t.occurredAt.toISOString().startsWith("2026-11"))
+    ).toHaveLength(2);
+  });
+
+  it("formatiert Standard- und individuelle Abbuchungszyklen korrekt", () => {
+    expect(formatRecurrenceLabel(true, 1, "months")).toBe("Monatlich");
+    expect(formatRecurrenceLabel(true, 3, "months")).toBe("Vierteljährlich");
+    expect(formatRecurrenceLabel(true, 6, "months")).toBe("Halbjährlich");
+    expect(formatRecurrenceLabel(true, 1, "years")).toBe("Jährlich");
+    expect(formatRecurrenceLabel(true, 2, "months")).toBe("Alle 2 Monate");
+    expect(formatRecurrenceLabel(true, 14, "days")).toBe("Alle 14 Tage");
+    expect(formatRecurrenceLabel(true, 2, "years")).toBe("Alle 2 Jahre");
+    expect(matchRecurrencePresetId(3, "months")).toBe("quarterly");
+    expect(matchRecurrencePresetId(2, "months")).toBe("custom");
   });
 });

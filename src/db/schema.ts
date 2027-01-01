@@ -212,6 +212,34 @@ export const transactionReceipts = pgTable(
   (table) => [index("transaction_receipts_tx_idx").on(table.transactionId)]
 );
 
+export const netWorthSnapshots = pgTable(
+  "net_worth_snapshots",
+  {
+    id: text("id").primaryKey(),
+    month: text("month").notNull(), // YYYY-MM
+    recordedAt: text("recorded_at").notNull(), // YYYY-MM-DD (Stichtag zum Monatsende)
+    depotCents: integer("depot_cents").notNull().default(0),
+    realEstateSavingsCents: integer("real_estate_savings_cents")
+      .notNull()
+      .default(0),
+    cashOtherCents: integer("cash_other_cents").notNull().default(0),
+    debtKfwCents: integer("debt_kfw_cents").notNull().default(0),
+    debtStudierendenwerkCents: integer("debt_studierendenwerk_cents")
+      .notNull()
+      .default(0),
+    debtBafoegCents: integer("debt_bafoeg_cents").notNull().default(0),
+    debtOtherCents: integer("debt_other_cents").notNull().default(0),
+    note: text("note").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [uniqueIndex("net_worth_snapshots_month_uidx").on(table.month)]
+);
+
 export type Account = typeof accounts.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type ImportRun = typeof importRuns.$inferSelect;
@@ -221,3 +249,4 @@ export type TransactionSource = typeof transactionSources.$inferSelect;
 export type TransactionReceipt = typeof transactionReceipts.$inferSelect;
 export type Budget = typeof budgets.$inferSelect;
 export type MerchantRule = typeof merchantRules.$inferSelect;
+export type NetWorthSnapshot = typeof netWorthSnapshots.$inferSelect;

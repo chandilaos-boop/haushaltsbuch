@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import ExcelJS from "exceljs";
-import { eq } from "drizzle-orm";
+import { and, eq, gte, inArray, like, lt } from "drizzle-orm";
 import type { AppDatabase } from "@/db/client";
 import {
   accounts,
@@ -12,6 +12,8 @@ import {
 } from "@/db/schema";
 import {
   berlinWallTimeToUtc,
+  getBerlinMonthKey,
+  getBerlinMonthRange,
   parseBerlinDateTime,
 } from "@/lib/finance/timezone";
 import { parseNumberStringToCents } from "@/lib/finance/money";
@@ -39,8 +41,18 @@ export interface ExcelImportResult {
   totalRows: number;
   importedRows: number;
   skippedDuplicates: number;
+  skippedFiltered: number;
   skippedSummaryRows: number;
   reviewRows: number;
+}
+
+export interface ExcelCleanupResult {
+  month: string;
+  scope: "month" | "from_month";
+  excelTransactionCount: number;
+  otherTransactionCount: number;
+  deletedTransactions: number;
+  deletedRawNotifications: number;
 }
 
 const DATE_HEADER_CANDIDATES = [
@@ -143,13 +155,33 @@ function mapMatrixCategory(label: string, section: string): string {
   if (s === "einkommen" || s === "arbeit") {
     if (l.includes("lehrkräfte") || l.includes("gehalt")) return "cat_gehalt";
     if (l.includes("nachhilfe")) return "cat_nachhilfe";
+    if (l.includes("verkauf") || l.includes("verkäufe")) return "cat_verkaeufe";
+    if (
+      l.includes("zins") ||
+      l.includes("dividende") ||
+      l.includes("kapitalertr")
+    ) {
+      return "cat_kapitalertraege";
+    }
+    if (
+      l.includes("bonus") ||
+      l.includes("saveback") ||
+      l.includes("cashback")
+    ) {
+      return "cat_bonusprogramme";
+    }
     return "cat_einnahmen_sonstige";
   }
   if (s === "transfer") return "cat_transfer";
   if (l.includes("schuldentilgung") || l.includes("kfw") || l.includes("studierendenwerk")) {
     return "cat_schuldentilgung";
   }
-  if (l.includes("zu depot") || l.includes("aus depot") || l.includes("invest")) {
+  if (
+    l.includes("zu depot") ||
+    l.includes("aus depot") ||
+    l.includes("invest") ||
+    l.includes("sparplan")
+  ) {
     return "cat_investitionen";
   }
   if (l.includes("sparen") || l.includes("immobilienkonto") || l.includes("notgroschen")) {
@@ -491,10 +523,15 @@ export async function importExcelWorkbook(
     buffer: Buffer;
     sheetNames?: string[];
     defaultProvider?: ProviderKind;
+    maxMonth?: string | null;
   }
 ): Promise<ExcelImportResult> {
   const wb = await loadWorkbook(params.buffer);
   const defaultProvider = params.defaultProvider ?? "other";
+  const normalizedMaxMonth =
+    params.maxMonth && /^\d{4}-\d{2}$/.test(params.maxMonth)
+      ? params.maxMonth
+      : null;
 
   const importRunId = `imp_${crypto.randomUUID()}`;
   await db.insert(importRuns).values({
@@ -565,6 +602,7 @@ export async function importExcelWorkbook(
       totalRows: 0,
       importedRows: 0,
       skippedDuplicates: 0,
+      skippedFiltered: 0,
       skippedSummaryRows: 0,
       reviewRows: 0,
     };
@@ -574,6 +612,7 @@ export async function importExcelWorkbook(
   let totalRows = 0;
   let importedRows = 0;
   let skippedDuplicates = 0;
+  let skippedFiltered = 0;
   let skippedSummaryRows = 0;
   let reviewRows = 0;
 
@@ -647,6 +686,10 @@ export async function importExcelWorkbook(
 
           totalRows++;
           const monthStr = `${mc.year}-${String(mc.month).padStart(2, "0")}`;
+          if (normalizedMaxMonth && monthStr > normalizedMaxMonth) {
+            skippedFiltered++;
+            continue;
+          }
           const canonicalRow = `matrix|${ws.name}|${monthStr}|${currentSection}|${rawLabel}|${parsedAmt.amountCents}`;
           const contentHash = sha256(canonicalRow);
           const rank = (occurrenceCounts.get(contentHash) ?? 0) + 1;
@@ -805,6 +848,14 @@ export async function importExcelWorkbook(
 
       const occurredAt = parseExcelDate(dateCell);
       const parsedAmt = parseExcelAmount(amountCell);
+      if (
+        normalizedMaxMonth &&
+        occurredAt &&
+        getBerlinMonthKey(occurredAt) > normalizedMaxMonth
+      ) {
+        skippedFiltered++;
+        continue;
+      }
       const rawId = `raw_${crypto.randomUUID()}`;
 
       if (!occurredAt || !parsedAmt) {
@@ -936,7 +987,7 @@ export async function importExcelWorkbook(
       newEntries: importedRows + reviewRows,
       createdTransactions: importedRows,
       reviewEntries: reviewRows,
-      checkpoint: { processedSheets, skippedSummaryRows },
+      checkpoint: { processedSheets, skippedSummaryRows, skippedFiltered, maxMonth: normalizedMaxMonth },
     })
     .where(eq(importRuns.id, importRunId));
 
@@ -946,8 +997,128 @@ export async function importExcelWorkbook(
     totalRows,
     importedRows,
     skippedDuplicates,
+    skippedFiltered,
     skippedSummaryRows,
     reviewRows,
+  };
+}
+
+async function findExcelTransactionIdsInRange(
+  db: AppDatabase,
+  month: string,
+  scope: "month" | "from_month"
+): Promise<{
+  excelTxIds: string[];
+  excelRawIds: string[];
+  otherTransactionCount: number;
+}> {
+  const { startUtc, endUtc } = getBerlinMonthRange(month);
+  const dateFilter =
+    scope === "month"
+      ? and(
+          eq(transactions.isDemo, false),
+          gte(transactions.occurredAt, startUtc),
+          lt(transactions.occurredAt, endUtc)
+        )
+      : and(
+          eq(transactions.isDemo, false),
+          gte(transactions.occurredAt, startUtc)
+        );
+
+  const rangeTxs = await db
+    .select({ id: transactions.id, note: transactions.note })
+    .from(transactions)
+    .where(dateFilter);
+
+  if (rangeTxs.length === 0) {
+    return { excelTxIds: [], excelRawIds: [], otherTransactionCount: 0 };
+  }
+
+  const rangeTxIds = rangeTxs.map((t) => t.id);
+
+  // Find transactions linked to raw_notifications from excel:* sources
+  const excelSources = await db
+    .select({
+      transactionId: transactionSources.transactionId,
+      rawNotificationId: transactionSources.rawNotificationId,
+    })
+    .from(transactionSources)
+    .innerJoin(
+      rawNotifications,
+      eq(transactionSources.rawNotificationId, rawNotifications.id)
+    )
+    .where(
+      and(
+        inArray(transactionSources.transactionId, rangeTxIds),
+        like(rawNotifications.sourceApp, "excel:%")
+      )
+    );
+
+  const excelTxIdSet = new Set<string>(excelSources.map((s) => s.transactionId));
+  const excelRawIdSet = new Set<string>(
+    excelSources.map((s) => s.rawNotificationId)
+  );
+
+  // Also include any transactions explicitly tagged with "Excel-Jahresimport" in note
+  for (const tx of rangeTxs) {
+    if (tx.note.startsWith("Excel-Jahresimport")) {
+      excelTxIdSet.add(tx.id);
+    }
+  }
+
+  const excelTxIds = Array.from(excelTxIdSet);
+  const otherTransactionCount = rangeTxs.length - excelTxIds.length;
+
+  return {
+    excelTxIds,
+    excelRawIds: Array.from(excelRawIdSet),
+    otherTransactionCount,
+  };
+}
+
+export async function previewExcelImportCleanup(
+  db: AppDatabase,
+  params: { month: string; scope: "month" | "from_month" }
+): Promise<ExcelCleanupResult> {
+  const { excelTxIds, otherTransactionCount } =
+    await findExcelTransactionIdsInRange(db, params.month, params.scope);
+  return {
+    month: params.month,
+    scope: params.scope,
+    excelTransactionCount: excelTxIds.length,
+    otherTransactionCount,
+    deletedTransactions: 0,
+    deletedRawNotifications: 0,
+  };
+}
+
+export async function cleanupExcelImportTransactions(
+  db: AppDatabase,
+  params: { month: string; scope: "month" | "from_month" }
+): Promise<ExcelCleanupResult> {
+  const { excelTxIds, excelRawIds, otherTransactionCount } =
+    await findExcelTransactionIdsInRange(db, params.month, params.scope);
+
+  const CHUNK = 100;
+  for (let i = 0; i < excelTxIds.length; i += CHUNK) {
+    await db
+      .delete(transactions)
+      .where(inArray(transactions.id, excelTxIds.slice(i, i + CHUNK)));
+  }
+
+  for (let i = 0; i < excelRawIds.length; i += CHUNK) {
+    await db
+      .delete(rawNotifications)
+      .where(inArray(rawNotifications.id, excelRawIds.slice(i, i + CHUNK)));
+  }
+
+  return {
+    month: params.month,
+    scope: params.scope,
+    excelTransactionCount: excelTxIds.length,
+    otherTransactionCount,
+    deletedTransactions: excelTxIds.length,
+    deletedRawNotifications: excelRawIds.length,
   };
 }
 
@@ -1027,13 +1198,13 @@ export async function generateExcelTemplateBuffer(): Promise<Buffer> {
   guide.getRow(1).font = { bold: true };
   guide.addRows([
     { field: "Datum", info: "TT.MM.JJJJ (z. B. 15.05.2026) oder echtes Excel-Datumsformat" },
-    { field: "Typ", info: "Einnahme, Ausgabe, Erstattung oder Transfer (optional, wird sonst aus Vorzeichen abgeleitet)" },
+    { field: "Typ", info: "Einnahme, Ausgabe, Erstattung, Sparen, Investition, Schuldentilgung oder Transfer (optional, wird sonst aus Vorzeichen abgeleitet)" },
     { field: "Betrag", info: "Zahl in Euro (z. B. -45,30 für Ausgabe, 2800 für Einnahme)" },
     { field: "Währung", info: "Standard EUR (optional, z. B. USD, GBP, CHF)" },
     { field: "Händler", info: "Name des Händlers oder Postens (z. B. REWE, Miete, Gehalt)" },
     {
       field: "Kategorie",
-      info: "Lebensmittel, Wohnen & Fixkosten, Restaurant & Café, Mobilität, Gesundheit & Sport, Freizeit & Einkauf, Abos & Kommunikation, Sparen & Investitionen, Sonstiges, Gehalt, Sonstige Einnahmen, Interner Transfer",
+      info: "Wohnen, Versicherungen, Verträge, Abos, Lebensmittel, Auswärts essen & trinken, Haushalt & Hygiene, Technik, Kleidung, Urlaub & Reisen, Sport, Unterhaltung, Geschenke, Mobilität, Medizinisches, Werbungskosten, Bildung, Sonstiges, Sparen, Investitionen, Schuldentilgung, Gehalt, Nachhilfe, Verkäufe, Kapitalerträge, Bonusprogramme, Sonstige Einnahmen, Interner Transfer",
     },
     { field: "Konto", info: "N26, comdirect, Trade Republic, PayPal, Bargeld oder Sonstiges Konto" },
     { field: "Mehrfach-Import", info: "Der Import ist idempotent: Aktualisierte Dateien können erneut hochgeladen werden, ohne Duplikate zu erzeugen." },

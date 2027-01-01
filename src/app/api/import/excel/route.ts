@@ -85,11 +85,18 @@ export async function POST(request: Request) {
       ? (rawProvider as ProviderKind)
       : "other";
 
+    const rawMaxMonth = formData.get("maxMonth");
+    const maxMonth =
+      typeof rawMaxMonth === "string" && /^\d{4}-\d{2}$/.test(rawMaxMonth.trim())
+        ? rawMaxMonth.trim()
+        : null;
+
     const db = await getDb();
     const result = await importExcelWorkbook(db, {
       buffer,
       sheetNames,
       defaultProvider,
+      maxMonth,
     });
 
     return NextResponse.json(result);

@@ -167,7 +167,8 @@ describe("End-to-End Import, Idempotenz, Deduplizierung & CSV (PostgreSQL/PGlite
       recurrenceIntervalUnit: "months",
     });
 
-    expect(formatRecurrenceLabel(true, 3, "months")).toBe("Alle 3 Monate");
+    expect(formatRecurrenceLabel(true, 3, "months")).toBe("Vierteljährlich");
+    expect(formatRecurrenceLabel(true, 2, "months")).toBe("Alle 2 Monate");
     expect(formatRecurrenceLabel(true, 1, "years")).toBe("Jährlich");
     expect(formatRecurrenceLabel(false, null, null)).toBe("Einmalig");
     expect(monthlyEquivalentCents(9000, 3, "months")).toBe(3000);

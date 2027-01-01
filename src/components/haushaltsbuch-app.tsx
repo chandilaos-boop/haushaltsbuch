@@ -25,6 +25,8 @@ import {
   Printer,
   Receipt,
   Repeat,
+  TrendingUp,
+  Bell,
   X,
   Check,
 } from "lucide-react";
@@ -53,6 +55,7 @@ import { CategorySelectOptions } from "./category-options";
 import { TransactionModal } from "./transaction-modal";
 import { ReviewPanel } from "./review-panel";
 import { RecurringPanel } from "./recurring-panel";
+import { NetWorthPanel } from "./net-worth-panel";
 import { SettingsPanel } from "./settings-panel";
 import { YearlyPanel } from "./yearly-panel";
 import type {
@@ -65,6 +68,7 @@ type TabKey =
   | "overview"
   | "yearly"
   | "recurring"
+  | "net_worth"
   | "transactions"
   | "review"
   | "settings";
@@ -73,6 +77,7 @@ const TAB_SHORTCUTS: TabKey[] = [
   "overview",
   "yearly",
   "recurring",
+  "net_worth",
   "transactions",
   "review",
   "settings",
@@ -189,7 +194,7 @@ export function HaushaltsbuchApp() {
         return;
       }
 
-      if (/^[1-6]$/.test(e.key)) {
+      if (/^[1-7]$/.test(e.key)) {
         const idx = Number(e.key) - 1;
         e.preventDefault();
         setTab(TAB_SHORTCUTS[idx]);
@@ -331,15 +336,25 @@ export function HaushaltsbuchApp() {
     (dashboard?.accounts ?? []).map((a) => [a.id, a])
   );
 
+  const netWorthReminder = dashboard?.netWorthReminder;
+
   const navItems: Array<{
     key: TabKey;
     label: string;
+    mobileLabel?: string;
     icon: typeof LayoutDashboard;
     badge?: number;
   }> = [
     { key: "overview", label: "Monat", icon: LayoutDashboard },
     { key: "yearly", label: "Jahr", icon: CalendarRange },
     { key: "recurring", label: "Fixkosten", icon: Repeat },
+    {
+      key: "net_worth",
+      label: "Vermögensbilanz",
+      mobileLabel: "Bilanz",
+      icon: TrendingUp,
+      badge: netWorthReminder?.isDue ? 1 : undefined,
+    },
     { key: "transactions", label: "Buchungen", icon: List },
     {
       key: "review",
@@ -584,6 +599,25 @@ export function HaushaltsbuchApp() {
             <div className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0" />
               {loadError}
+            </div>
+          )}
+
+          {netWorthReminder?.isDue && tab !== "net_worth" && (
+            <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
+              <span className="flex items-center gap-2">
+                <Bell className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>
+                  <strong>Vermögensbilanz ({formatBerlinMonthLabel(netWorthReminder.targetMonth)}):</strong>{" "}
+                  Monatsendstände für Depot, Immobiliensparkonto, KfW und Studierendenwerk eintragen.
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setTab("net_worth")}
+                className="rounded-lg bg-amber-600 text-white px-3 py-1.5 font-medium hover:bg-amber-700 shrink-0"
+              >
+                Jetzt eintragen
+              </button>
             </div>
           )}
 
@@ -1215,6 +1249,13 @@ export function HaushaltsbuchApp() {
             />
           )}
 
+          {tab === "net_worth" && (
+            <NetWorthPanel
+              refreshTick={refreshTick}
+              onChanged={() => void fetchAll()}
+            />
+          )}
+
           {tab === "review" && (
             <ReviewPanel
               rawNotifications={reviewRaw}
@@ -1242,7 +1283,7 @@ export function HaushaltsbuchApp() {
 
       {/* Mobile Bottom Navigation */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
-        <div className="grid grid-cols-6">
+        <div className="grid grid-cols-7">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.key;
@@ -1258,9 +1299,11 @@ export function HaushaltsbuchApp() {
                 }`}
               >
                 <Icon className="h-5 w-5 mb-0.5" />
-                <span className="truncate max-w-full px-0.5">{item.label}</span>
+                <span className="truncate max-w-full px-0.5">
+                  {item.mobileLabel ?? item.label}
+                </span>
                 {item.badge !== undefined && (
-                  <span className="absolute top-1.5 right-2 rounded-full bg-amber-500 text-white px-1.5 text-[9px] font-bold">
+                  <span className="absolute top-1.5 right-1.5 rounded-full bg-amber-500 text-white px-1.5 text-[9px] font-bold">
                     {item.badge}
                   </span>
                 )}

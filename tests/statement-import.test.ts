@@ -129,6 +129,8 @@ describe("Bank statement CSV & PDF importer", () => {
       const allTx = await db.select().from(transactions);
       const transfers = allTx.filter((t) => t.type === "transfer");
       expect(transfers).toHaveLength(2);
+      const uniTxs = allTx.filter((t) => t.merchant === "Universität Kassel");
+      expect(uniTxs).toHaveLength(2);
     } finally {
       await close();
     }

@@ -170,6 +170,13 @@ function cleanTradeRepublicMerchant(
     };
   }
 
+  if (trType === "Erträge") {
+    return {
+      merchant: desc ? `Erträge: ${desc}`.slice(0, 80) : "Trade Republic Erträge",
+      note: desc.slice(0, 240),
+    };
+  }
+
   return {
     merchant: (desc || `Trade Republic ${trType}`).slice(0, 80),
     note: "",
@@ -298,6 +305,7 @@ export function parseTradeRepublicPdfPages(
         direction =
           trType === "Bonus" ||
           trType === "Zinsen" ||
+          trType === "Erträge" ||
           trType === "Einzahlung" ||
           /^Incoming\b/i.test(description)
             ? "in"
@@ -307,6 +315,7 @@ export function parseTradeRepublicPdfPages(
       direction =
         trType === "Bonus" ||
         trType === "Zinsen" ||
+        trType === "Erträge" ||
         trType === "Einzahlung" ||
         /^Incoming\b/i.test(description)
           ? "in"
