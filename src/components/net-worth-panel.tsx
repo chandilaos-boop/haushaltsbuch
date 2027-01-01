@@ -749,7 +749,7 @@ export function NetWorthPanel({
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
             Anlagen & Sparen
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
                 Depot (Trade Republic) (€)
@@ -784,24 +784,6 @@ export function NetWorthPanel({
                 className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
               />
             </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
-                Tagesgeld / Cash (Trade Republic) (€)
-              </label>
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder={
-                  latest
-                    ? centsToInput(latest.cashTradeRepublicCents)
-                    : "z. B. 12,46"
-                }
-                value={cashTrInput}
-                onChange={(e) => setCashTrInput(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
-              />
-            </div>
           </div>
         </div>
 
@@ -810,7 +792,7 @@ export function NetWorthPanel({
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
             Konten & Bargeld
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <div>
               <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
                 N26 (€)
@@ -841,6 +823,24 @@ export function NetWorthPanel({
                 }
                 value={cashComdirectInput}
                 onChange={(e) => setCashComdirectInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                Verrechnungskonto Trade Republic (€)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder={
+                  latest
+                    ? centsToInput(latest.cashTradeRepublicCents)
+                    : "z. B. 12,46"
+                }
+                value={cashTrInput}
+                onChange={(e) => setCashTrInput(e.target.value)}
                 className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm tabular-nums outline-none focus:border-teal-600"
               />
             </div>
@@ -1055,7 +1055,7 @@ export function NetWorthPanel({
                   Bargeld
                 </th>
                 <th className="py-2.5 px-2.5 text-right font-medium">
-                  TR Cash
+                  TR Verrechnung
                 </th>
                 <th className="py-2.5 px-2.5 text-right font-medium">
                   Schulden
