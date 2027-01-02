@@ -47,8 +47,12 @@ export interface NotificationParseInput {
 
 const NOISE_PATTERNS: Array<{ re: RegExp; reason: string }> = [
   {
-    re: /\b(photo\s*tan|tan[-\s]?nummer|bestätigungscode|sicherheitscode|einmalcode|2fa|freigabe\s*bestätigen|login[-\s]?versuch|anmeldeversuch|anmeldung\s*bestätigen|verifizierungscode|aktivitätsdetails|konto\s+zu\s+schützen|tippe\s+hier,?\s+um\s+zu\s+bestätigen)\b/i,
+    re: /\b(photo\s*tan|tan[-\s]?nummer|bestätigungscode|sicherheitscode|einmalcode|2fa|freigabe\s*bestätigen|freigabe\s+erforderlich|login[-\s]?versuch|anmeldeversuch|anmeldung\s*bestätigen|verifizierungscode|aktivitätsdetails|konto\s+zu\s+schützen|tippe\s+hier,?\s+um\s+zu\s+bestätigen)\b/i,
     reason: "Sicherheits- oder Anmeldemeldung",
+  },
+  {
+    re: /\b((?:karten)?zahlung(?:en)?\s+(?:bestätigen|freigeben|zur\s+freigabe)|(?:überweisung|transaktion|auftrag|einkauf)\s+(?:bestätigen|freigeben)|bitte\s+bestätige\s+(?:deine|ihre|die)\s+(?:karten)?zahlung|bitte\s+bestätigen\s+sie\s+(?:ihre|die)\s+(?:karten)?zahlung|bitte\s+(?:gib|geben\s+sie)\s+(?:deine|ihre|die)\s+(?:karten)?zahlung\s+frei|confirm\s+(?:your\s+)?(?:card\s+)?payment|approve\s+(?:your\s+)?(?:card\s+)?payment)\b/i,
+    reason: "Zahlungsbestätigung / Freigabe-Aufforderung (noch nicht gebucht)",
   },
   {
     re: /\b(werbung|angebot|rabattcode|gewinnspiel|freunde\s+einladen|cashback[-\s]?aktion|newsletter|neue\s+funktionen|update\s+verfügbar|monatsbericht\s+bereit|kontoauszug\s+im\s+postfach|investieren\s+birgt\s+risiken|schenke\s+aktien|kapitalverlust\s+möglich|investiere\s+in\s+deine\s+lieblingsunternehmen|neuen\s+ezb[-\s]?zinssatz)\b/i,

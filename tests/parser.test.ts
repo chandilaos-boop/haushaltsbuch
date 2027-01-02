@@ -482,4 +482,44 @@ describe("Markdown-Reader & Provider-Parser", () => {
       merchant: "Trade Republic Zinsen",
     });
   });
+
+  it("ignoriert Aufforderungen zur Zahlungsbestätigung (3DS/Freigabe), bucht aber die anschließende Zahlung", () => {
+    const { entries } = parseNotificationsMarkdown(
+      [
+        "- **01.01.2027, 22:38** (Trade Republic): Zahlung bestätigen | Bitte bestätige deine Kartenzahlung für 26,98 € bei Cyberport SE",
+        "- **01.01.2027, 22:44** (Trade Republic): Cyberport.de | 26,98 € bei Cyberport.de ausgegeben.",
+        "- **31.12.2026, 09:18** (Trade Republic): Zahlung bestätigen | Bitte bestätige deine Kartenzahlung für 103,95 € bei NANOBIKE",
+        "- **31.12.2026, 09:18** (Trade Republic): NANOBIKE | 103,95 € bei NANOBIKE ausgegeben.",
+        "- **02.01.2027, 08:10** (N26): Kartenzahlung freigeben | Bitte gib deine Kartenzahlung über 19,99 € frei.",
+      ].join("\n")
+    );
+    expect(entries).toHaveLength(5);
+
+    expect(parseNotification(entries[0])).toMatchObject({
+      status: "ignored",
+      provider: "trade_republic",
+    });
+    expect(parseNotification(entries[1])).toMatchObject({
+      status: "parsed",
+      provider: "trade_republic",
+      type: "expense",
+      amountCents: 2698,
+      merchant: "Cyberport.de",
+    });
+    expect(parseNotification(entries[2])).toMatchObject({
+      status: "ignored",
+      provider: "trade_republic",
+    });
+    expect(parseNotification(entries[3])).toMatchObject({
+      status: "parsed",
+      provider: "trade_republic",
+      type: "expense",
+      amountCents: 10395,
+      merchant: "NANOBIKE",
+    });
+    expect(parseNotification(entries[4])).toMatchObject({
+      status: "ignored",
+      provider: "n26",
+    });
+  });
 });
